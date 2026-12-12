@@ -134,96 +134,94 @@ async function main() {
     bcrypt.hash("User@123", passwordHashRounds)
   ]);
 
-  await prisma.$transaction(async (transaction) => {
-    const admin = await transaction.user.upsert({
-      where: { email: "admin@stagepass.com" },
-      update: { passwordHash: adminPasswordHash, role: Role.ADMIN },
-      create: {
-        email: "admin@stagepass.com",
-        passwordHash: adminPasswordHash,
-        role: Role.ADMIN
-      }
-    });
-
-    await transaction.user.upsert({
-      where: { email: "user@stagepass.com" },
-      update: { passwordHash: userPasswordHash, role: Role.USER },
-      create: {
-        email: "user@stagepass.com",
-        passwordHash: userPasswordHash,
-        role: Role.USER
-      }
-    });
-
-    for (const eventSeed of events) {
-      const venue = await transaction.venue.upsert({
-        where: { id: eventSeed.venue.id },
-        update: {
-          name: eventSeed.venue.name,
-          city: eventSeed.venue.city,
-          address: eventSeed.venue.address,
-          capacity: eventSeed.venue.capacity
-        },
-        create: eventSeed.venue
-      });
-
-      const event = await transaction.event.upsert({
-        where: { eventCode: eventSeed.eventCode },
-        update: {
-          venueId: venue.id,
-          name: eventSeed.name,
-          category: eventSeed.category,
-          dateTime: new Date(Date.now() + eventSeed.daysFromNow * dayInMilliseconds),
-          ticketPrice: eventSeed.ticketPrice,
-          isDeleted: false
-        },
-        create: {
-          venueId: venue.id,
-          eventCode: eventSeed.eventCode,
-          name: eventSeed.name,
-          category: eventSeed.category,
-          dateTime: new Date(Date.now() + eventSeed.daysFromNow * dayInMilliseconds),
-          ticketPrice: eventSeed.ticketPrice,
-          seatsAvailable: eventSeed.seatsAvailable
-        }
-      });
-
-      for (const tierSeed of eventSeed.tiers) {
-        await transaction.ticketTier.upsert({
-          where: {
-            uq_ticket_tiers_event_name: {
-              eventId: event.id,
-              name: tierSeed.name
-            }
-          },
-          update: { price: tierSeed.price },
-          create: {
-            eventId: event.id,
-            name: tierSeed.name,
-            price: tierSeed.price,
-            seatsAvailable: tierSeed.seatsAvailable
-          }
-        });
-      }
-
-      const initialAllocation = await transaction.seatLog.findFirst({
-        where: { eventId: event.id, action: "INITIAL_ALLOCATION", tierId: null }
-      });
-      if (!initialAllocation) {
-        await transaction.seatLog.create({
-          data: {
-            eventId: event.id,
-            actorId: admin.id,
-            action: "INITIAL_ALLOCATION",
-            delta: event.seatsAvailable,
-            seatsBefore: 0,
-            seatsAfter: event.seatsAvailable,
-            reason: "Initial seed allocation"
-          }
-        });
-      }
+  const admin = await prisma.user.upsert({
+    where: { email: "admin@stagepass.com" },
+    update: { passwordHash: adminPasswordHash, role: Role.ADMIN },
+    create: {
+      email: "admin@stagepass.com",
+      passwordHash: adminPasswordHash,
+      role: Role.ADMIN
     }
   });
+
+  await prisma.user.upsert({
+    where: { email: "user@stagepass.com" },
+    update: { passwordHash: userPasswordHash, role: Role.USER },
+    create: {
+      email: "user@stagepass.com",
+      passwordHash: userPasswordHash,
+      role: Role.USER
+    }
+  });
+
+  for (const eventSeed of events) {
+    const venue = await prisma.venue.upsert({
+      where: { id: eventSeed.venue.id },
+      update: {
+        name: eventSeed.venue.name,
+        city: eventSeed.venue.city,
+        address: eventSeed.venue.address,
+        capacity: eventSeed.venue.capacity
+      },
+      create: eventSeed.venue
+    });
+
+    const event = await prisma.event.upsert({
+      where: { eventCode: eventSeed.eventCode },
+      update: {
+        venueId: venue.id,
+        name: eventSeed.name,
+        category: eventSeed.category,
+        dateTime: new Date(Date.now() + eventSeed.daysFromNow * dayInMilliseconds),
+        ticketPrice: eventSeed.ticketPrice,
+        isDeleted: false
+      },
+      create: {
+        venueId: venue.id,
+        eventCode: eventSeed.eventCode,
+        name: eventSeed.name,
+        category: eventSeed.category,
+        dateTime: new Date(Date.now() + eventSeed.daysFromNow * dayInMilliseconds),
+        ticketPrice: eventSeed.ticketPrice,
+        seatsAvailable: eventSeed.seatsAvailable
+      }
+    });
+
+    for (const tierSeed of eventSeed.tiers) {
+      await prisma.ticketTier.upsert({
+        where: {
+          uq_ticket_tiers_event_name: {
+            eventId: event.id,
+            name: tierSeed.name
+          }
+        },
+        update: { price: tierSeed.price },
+        create: {
+          eventId: event.id,
+          name: tierSeed.name,
+          price: tierSeed.price,
+          seatsAvailable: tierSeed.seatsAvailable
+        }
+      });
+    }
+
+    const initialAllocation = await prisma.seatLog.findFirst({
+      where: { eventId: event.id, action: "INITIAL_ALLOCATION", tierId: null }
+    });
+    if (!initialAllocation) {
+      await prisma.seatLog.create({
+        data: {
+          eventId: event.id,
+          actorId: admin.id,
+          action: "INITIAL_ALLOCATION",
+          delta: event.seatsAvailable,
+          seatsBefore: 0,
+          seatsAfter: event.seatsAvailable,
+          reason: "Initial seed allocation"
+        }
+      });
+    }
+  }
 
   console.log("Seed completed: 2 users and 6 events are ready.");
 }

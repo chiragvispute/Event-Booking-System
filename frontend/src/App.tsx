@@ -7,6 +7,7 @@ import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
 import MyBookingsPage from "./pages/MyBookingsPage";
+import AdminDashboardPage from "./pages/AdminDashboardPage";
 
 function AppLayout() {
   return (
@@ -20,14 +21,6 @@ function AppLayout() {
 function PublicOnly({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   return user ? <Navigate to="/" replace /> : <>{children}</>;
-}
-
-function PlaceholderPage({ title }: { title: string }) {
-  return (
-    <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <h1 className="font-display text-4xl font-extrabold tracking-tight">{title}</h1>
-    </main>
-  );
 }
 
 export default function App() {
@@ -56,7 +49,7 @@ export default function App() {
               <Route path="/" element={<DashboardPage />} />
               <Route path="my-bookings" element={<MyBookingsPage />} />
               <Route element={<ProtectedRoute adminOnly />}>
-                <Route path="admin" element={<PlaceholderPage title="Admin" />} />
+                <Route path="admin" element={<AdminDashboardPage />} />
               </Route>
             </Route>
           </Route>

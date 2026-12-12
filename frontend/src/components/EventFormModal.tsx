@@ -1,0 +1,350 @@
+import { useState, type FormEvent, type KeyboardEvent } from "react";
+import axios from "axios";
+import apiClient from "../api/client";
+import type { Event } from "../types";
+
+interface EventFormModalProps {
+  event: Event | null;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+interface ApiError {
+  message?: unknown;
+  errors?: unknown;
+}
+
+interface EventFormValues {
+  eventCode: string;
+  name: string;
+  venueId: string;
+  category: string;
+  dateTime: string;
+  ticketPrice: string;
+  seatsAvailable: string;
+}
+
+const categories = ["Concert", "Conference", "Sports", "Theatre", "Other"];
+const maximumInteger = 2147483647;
+
+function toLocalDateTime(value?: string): string {
+  if (!value) {
+    return "";
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return localDate.toISOString().slice(0, 16);
+}
+
+function fromMinorUnits(value: number): string {
+  const wholeUnits = Math.floor(value / 100);
+  const minorUnits = String(value % 100).padStart(2, "0");
+  return `${wholeUnits}.${minorUnits}`;
+}
+
+function toMinorUnits(value: string): number | null {
+  if (!/^\d+(?:\.\d{0,2})?$/.test(value)) {
+    return null;
+  }
+
+  const [wholeUnits, fraction = ""] = value.split(".");
+  const minorUnits = Number(`${wholeUnits}${fraction.padEnd(2, "0")}`);
+  return Number.isSafeInteger(minorUnits) && minorUnits <= maximumInteger
+    ? minorUnits
+    : null;
+}
+
+function getErrorMessage(error: unknown): string {
+  if (axios.isAxiosError<ApiError>(error)) {
+    const responseData = error.response?.data;
+    if (typeof responseData?.message === "string") {
+      return responseData.message;
+    }
+    if (
+      Array.isArray(responseData?.errors) &&
+      responseData.errors.every((item) => typeof item === "string")
+    ) {
+      return responseData.errors.join(" ");
+    }
+  }
+  return "We couldn't save this event. Please check the details and try again.";
+}
+
+function getInitialValues(event: Event | null): EventFormValues {
+  return {
+    eventCode: event?.eventCode ?? "",
+    name: event?.name ?? "",
+    venueId: event?.venueId ?? "",
+    category: event?.category ?? categories[0],
+    dateTime: toLocalDateTime(event?.dateTime),
+    ticketPrice: event ? fromMinorUnits(event.ticketPrice) : "",
+    seatsAvailable:
+      event === null ? "" : String(event.seatsAvailable)
+  };
+}
+
+export default function EventFormModal({
+  event,
+  onClose,
+  onSuccess
+}: EventFormModalProps) {
+  const [values, setValues] = useState(() => getInitialValues(event));
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const title = event ? "Edit Event" : "Create Event";
+
+  const handleChange = (field: keyof EventFormValues, value: string) => {
+    setValues((current) => ({ ...current, [field]: value }));
+    setErrorMessage("");
+  };
+
+  const handleIntegerKeyDown = (keyboardEvent: KeyboardEvent<HTMLInputElement>) => {
+    if ([".", ",", "e", "E", "+", "-"].includes(keyboardEvent.key)) {
+      keyboardEvent.preventDefault();
+    }
+  };
+
+  const handleSubmit = async (submitEvent: FormEvent<HTMLFormElement>) => {
+    submitEvent.preventDefault();
+    if (isSubmitting) {
+      return;
+    }
+
+    const ticketPrice = toMinorUnits(values.ticketPrice);
+    const seatsAvailable = Number(values.seatsAvailable);
+    const dateTime = new Date(values.dateTime);
+    if (ticketPrice === null) {
+      setErrorMessage("Enter a valid ticket price with no more than two decimal places.");
+      return;
+    }
+    if (
+      !/^\d+$/.test(values.seatsAvailable) ||
+      !Number.isSafeInteger(seatsAvailable) ||
+      seatsAvailable < 0 ||
+      seatsAvailable > maximumInteger
+    ) {
+      setErrorMessage("Available seats must be a whole number between 0 and 2147483647.");
+      return;
+    }
+    if (Number.isNaN(dateTime.getTime())) {
+      setErrorMessage("Enter a valid event date and time.");
+      return;
+    }
+
+    const payload = {
+      eventCode: values.eventCode.trim().toUpperCase(),
+      name: values.name.trim(),
+      venueId: values.venueId.trim(),
+      category: values.category,
+      dateTime: dateTime.toISOString(),
+      ticketPrice,
+      seatsAvailable
+    };
+
+    setIsSubmitting(true);
+    setErrorMessage("");
+    try {
+      if (event) {
+        await apiClient.put(`/events/${event.id}`, payload);
+      } else {
+        await apiClient.post("/events", payload);
+      }
+      onSuccess();
+      onClose();
+    } catch (error: unknown) {
+      setErrorMessage(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const availableCategories = categories.includes(values.category)
+    ? categories
+    : [values.category, ...categories];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4"
+      onMouseDown={(mouseEvent) => {
+        if (mouseEvent.target === mouseEvent.currentTarget && !isSubmitting) {
+          onClose();
+        }
+      }}
+    >
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="event-form-title"
+        className="my-auto w-full max-w-2xl rounded-2xl border border-white/10 bg-bg-surface p-6 shadow-2xl sm:p-8"
+      >
+        <div className="mb-6 flex items-start justify-between gap-4">
+          <div>
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+              Event management
+            </p>
+            <h2
+              id="event-form-title"
+              className="font-display text-2xl font-bold tracking-tight text-white"
+            >
+              {title}
+            </h2>
+          </div>
+          <button
+            type="button"
+            aria-label={`Close ${title.toLowerCase()} dialog`}
+            disabled={isSubmitting}
+            onClick={onClose}
+            className="rounded-lg px-2 py-1 text-xl leading-none text-zinc-400 hover:bg-bg-elevated hover:text-white disabled:opacity-50"
+          >
+            &times;
+          </button>
+        </div>
+
+        <form onSubmit={(submitEvent) => void handleSubmit(submitEvent)}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-medium text-zinc-300">
+              Event code
+              <input
+                required
+                maxLength={50}
+                value={values.eventCode}
+                onChange={(changeEvent) =>
+                  handleChange("eventCode", changeEvent.currentTarget.value.toUpperCase())
+                }
+                placeholder="EVT-001"
+                className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-[11px] font-bold uppercase tracking-wider text-white outline-none placeholder:text-zinc-500 focus:border-brand-500"
+              />
+            </label>
+
+            <label className="block text-sm font-medium text-zinc-300">
+              Category
+              <select
+                required
+                value={values.category}
+                onChange={(changeEvent) =>
+                  handleChange("category", changeEvent.currentTarget.value)
+                }
+                className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-sm text-white outline-none focus:border-brand-500"
+              >
+                {availableCategories.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block text-sm font-medium text-zinc-300 sm:col-span-2">
+              Event name
+              <input
+                required
+                maxLength={255}
+                value={values.name}
+                onChange={(changeEvent) => handleChange("name", changeEvent.currentTarget.value)}
+                className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-sm text-white outline-none focus:border-brand-500"
+              />
+            </label>
+
+            <label className="block text-sm font-medium text-zinc-300 sm:col-span-2">
+              Venue
+              <input
+                required
+                value={values.venueId}
+                onChange={(changeEvent) =>
+                  handleChange("venueId", changeEvent.currentTarget.value)
+                }
+                placeholder="Existing venue ID"
+                aria-describedby="venue-id-help"
+                className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-brand-500"
+              />
+              <span id="venue-id-help" className="mt-1 block text-xs text-zinc-400">
+                Enter the ID of an existing venue; the event API requires venueId.
+              </span>
+            </label>
+
+            <label className="block text-sm font-medium text-zinc-300">
+              Date and time
+              <input
+                required
+                type="datetime-local"
+                value={values.dateTime}
+                onChange={(changeEvent) =>
+                  handleChange("dateTime", changeEvent.currentTarget.value)
+                }
+                className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-sm text-white outline-none focus:border-brand-500"
+              />
+            </label>
+
+            <label className="block text-sm font-medium text-zinc-300">
+              Ticket price (INR)
+              <input
+                required
+                type="number"
+                min="0"
+                max="21474836.47"
+                step="0.01"
+                inputMode="decimal"
+                value={values.ticketPrice}
+                onChange={(changeEvent) =>
+                  handleChange("ticketPrice", changeEvent.currentTarget.value)
+                }
+                placeholder="0.00"
+                className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-sm tabular-nums text-white outline-none focus:border-brand-500"
+              />
+            </label>
+
+            <label className="block text-sm font-medium text-zinc-300 sm:col-span-2">
+              Available seats
+              <input
+                required
+                type="number"
+                min="0"
+                max={maximumInteger}
+                step="1"
+                inputMode="numeric"
+                value={values.seatsAvailable}
+                onKeyDown={handleIntegerKeyDown}
+                onChange={(changeEvent) =>
+                  handleChange("seatsAvailable", changeEvent.currentTarget.value)
+                }
+                className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-sm tabular-nums text-white outline-none focus:border-brand-500"
+              />
+            </label>
+          </div>
+
+          {errorMessage && (
+            <p
+              role="alert"
+              className="mt-5 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+            >
+              {errorMessage}
+            </p>
+          )}
+
+          <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={onClose}
+              className="rounded-lg border border-white/10 px-4 py-3 text-sm font-semibold text-zinc-300 transition hover:bg-bg-elevated hover:text-white disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="rounded-lg bg-brand-500 px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-700 active:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSubmitting ? "Saving..." : event ? "Save Changes" : "Create Event"}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}

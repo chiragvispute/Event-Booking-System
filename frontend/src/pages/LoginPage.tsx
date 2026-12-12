@@ -22,7 +22,7 @@ export default function LoginPage() {
 
     try {
       await login({ email, password });
-      navigate("/", { replace: true });
+      navigate("/events", { replace: true });
     } catch (error: unknown) {
       const message = axios.isAxiosError<ApiError>(error)
         ? error.response?.data?.message

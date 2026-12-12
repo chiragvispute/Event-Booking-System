@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import axios from "axios";
 import apiClient from "../api/client";
 import type { Event } from "../types";
@@ -12,6 +12,13 @@ interface EventFormModalProps {
 interface ApiError {
   message?: unknown;
   errors?: unknown;
+}
+
+interface VenueOption {
+  id: string;
+  name: string;
+  city: string;
+  capacity: number;
 }
 
 interface EventFormValues {
@@ -59,20 +66,33 @@ function toMinorUnits(value: string): number | null {
     : null;
 }
 
-function getErrorMessage(error: unknown): string {
+function getErrorMessage(error: unknown, fallback: string): string {
   if (axios.isAxiosError<ApiError>(error)) {
-    const responseData = error.response?.data;
-    if (typeof responseData?.message === "string") {
-      return responseData.message;
+    const responseData: unknown = error.response?.data;
+    if (typeof responseData === "object" && responseData !== null) {
+      const apiError = responseData as ApiError;
+      if (typeof apiError.message === "string") {
+        return apiError.message;
+      }
+      if (
+        Array.isArray(apiError.errors) &&
+        apiError.errors.every((item) => typeof item === "string")
+      ) {
+        return apiError.errors.join(" ");
+      }
     }
     if (
-      Array.isArray(responseData?.errors) &&
-      responseData.errors.every((item) => typeof item === "string")
+      typeof responseData === "string" &&
+      responseData.trim() &&
+      !responseData.trimStart().startsWith("<")
     ) {
-      return responseData.errors.join(" ");
+      return responseData.trim();
+    }
+    if (!error.response) {
+      return "Couldn't connect to the server. Check that the backend is running and try again.";
     }
   }
-  return "We couldn't save this event. Please check the details and try again.";
+  return fallback;
 }
 
 function getInitialValues(event: Event | null): EventFormValues {
@@ -96,7 +116,47 @@ export default function EventFormModal({
   const [values, setValues] = useState(() => getInitialValues(event));
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [venues, setVenues] = useState<VenueOption[]>([]);
+  const [isLoadingVenues, setIsLoadingVenues] = useState(true);
+  const [venueError, setVenueError] = useState("");
+  const [venueLoadAttempt, setVenueLoadAttempt] = useState(0);
   const title = event ? "Edit Event" : "Create Event";
+
+  useEffect(() => {
+    let isActive = true;
+
+    const loadVenues = async () => {
+      try {
+        const response = await apiClient.get<VenueOption[]>("/venues");
+        if (isActive) {
+          setVenues(response.data);
+        }
+      } catch (error: unknown) {
+        if (isActive) {
+          const message =
+            axios.isAxiosError(error) && error.response?.status === 404
+              ? "The running backend hasn't loaded the venues endpoint. Restart it, then retry."
+              : getErrorMessage(error, "Couldn't load venues. Please try again.");
+          setVenueError(message);
+        }
+      } finally {
+        if (isActive) {
+          setIsLoadingVenues(false);
+        }
+      }
+    };
+
+    void loadVenues();
+    return () => {
+      isActive = false;
+    };
+  }, [venueLoadAttempt]);
+
+  const retryLoadingVenues = () => {
+    setVenueError("");
+    setIsLoadingVenues(true);
+    setVenueLoadAttempt((attempt) => attempt + 1);
+  };
 
   const handleChange = (field: keyof EventFormValues, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
@@ -157,7 +217,12 @@ export default function EventFormModal({
       onSuccess();
       onClose();
     } catch (error: unknown) {
-      setErrorMessage(getErrorMessage(error));
+      setErrorMessage(
+        getErrorMessage(
+          error,
+          "We couldn't save this event. Please check the details and try again."
+        )
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -252,19 +317,48 @@ export default function EventFormModal({
 
             <label className="block text-sm font-medium text-zinc-300 sm:col-span-2">
               Venue
-              <input
+              <select
                 required
+                disabled={isLoadingVenues || venues.length === 0}
                 value={values.venueId}
                 onChange={(changeEvent) =>
                   handleChange("venueId", changeEvent.currentTarget.value)
                 }
-                placeholder="Existing venue ID"
-                aria-describedby="venue-id-help"
-                className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-brand-500"
-              />
-              <span id="venue-id-help" className="mt-1 block text-xs text-zinc-400">
-                Enter the ID of an existing venue; the event API requires venueId.
+                aria-describedby="venue-help"
+                className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-sm text-white outline-none focus:border-brand-500 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="">
+                  {isLoadingVenues
+                    ? "Loading venues..."
+                    : venues.length === 0
+                      ? "No venues available"
+                      : "Select a venue"}
+                </option>
+                {venues.map((venue) => (
+                  <option key={venue.id} value={venue.id}>
+                    {venue.name} — {venue.city} (
+                    {new Intl.NumberFormat("en-IN").format(venue.capacity)} capacity)
+                  </option>
+                ))}
+              </select>
+              <span id="venue-help" className="mt-1 block text-xs text-zinc-400">
+                Choose an existing venue. Its ID will be submitted automatically.
               </span>
+              {venueError && (
+                <div
+                  role="alert"
+                  className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm text-red-300"
+                >
+                  <span>{venueError}</span>
+                  <button
+                    type="button"
+                    onClick={retryLoadingVenues}
+                    className="rounded-md border border-red-300/30 px-2.5 py-1 font-semibold text-red-200 transition hover:bg-red-300/10"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
             </label>
 
             <label className="block text-sm font-medium text-zinc-300">
@@ -337,7 +431,7 @@ export default function EventFormModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isLoadingVenues || venues.length === 0}
               className="rounded-lg bg-brand-500 px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-700 active:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSubmitting ? "Saving..." : event ? "Save Changes" : "Create Event"}

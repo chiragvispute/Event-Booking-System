@@ -28,7 +28,7 @@ export default function RegisterPage() {
     setIsLoading(true);
     try {
       await register({ email, password });
-      navigate("/", { replace: true });
+      navigate("/events", { replace: true });
     } catch (error: unknown) {
       const message = axios.isAxiosError<ApiError>(error)
         ? error.response?.data?.message

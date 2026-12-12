@@ -267,3 +267,52 @@ describe("DELETE /api/events/:id", () => {
       .not.toContain(event.id);
   });
 });
+
+describe("GET /api/venues", () => {
+  it("returns venue details for an administrator", async () => {
+    const secondVenue = await prisma.venue.create({
+      data: {
+        name: "Second Test Venue",
+        city: "Test City",
+        address: "456 Test Avenue",
+        capacity: 2000
+      }
+    });
+
+    const response = await request(app)
+      .get("/api/venues")
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([
+      {
+        id: secondVenue.id,
+        name: "Second Test Venue",
+        city: "Test City",
+        address: "456 Test Avenue",
+        capacity: 2000
+      },
+      {
+        id: venueId,
+        name: "Test Venue",
+        city: "Test City",
+        address: "123 Test Street",
+        capacity: 1000
+      }
+    ]);
+  });
+
+  it("requires authentication", async () => {
+    const response = await request(app).get("/api/venues");
+
+    expect(response.status).toBe(401);
+  });
+
+  it("rejects access by a regular user", async () => {
+    const response = await request(app)
+      .get("/api/venues")
+      .set("Authorization", `Bearer ${userToken}`);
+
+    expect(response.status).toBe(403);
+  });
+});

@@ -179,7 +179,115 @@ function sendDatabaseError(error: unknown, response: Response, next: NextFunctio
   next(error);
 }
 
+function parseSearchFilters(
+  query: Request["query"]
+): { filters?: Prisma.EventWhereInput; message?: string } {
+  const filters: Prisma.EventWhereInput = { isDeleted: false };
+  const dateTimeFilter: Prisma.DateTimeFilter = {};
+  const priceFilter: Prisma.IntFilter = {};
+  let minPrice: number | undefined;
+  let maxPrice: number | undefined;
+
+  for (const field of ["name", "venue", "category"] as const) {
+    const value = query[field];
+    if (value === undefined) {
+      continue;
+    }
+    if (typeof value !== "string" || !value.trim()) {
+      return { message: `${field} must be a non-empty string` };
+    }
+
+    const searchTerm = { contains: value.trim(), mode: "insensitive" as const };
+    if (field === "name") {
+      filters.name = searchTerm;
+    } else if (field === "category") {
+      filters.category = searchTerm;
+    } else {
+      filters.venue = { is: { name: searchTerm } };
+    }
+  }
+
+  for (const field of ["startDate", "endDate"] as const) {
+    const value = query[field];
+    if (value === undefined) {
+      continue;
+    }
+    if (
+      typeof value !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(
+        value
+      )
+    ) {
+      return { message: `${field} must be a valid ISO date` };
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return { message: `${field} must be a valid ISO date` };
+    }
+
+    if (field === "startDate") {
+      dateTimeFilter.gte = date;
+    } else {
+      dateTimeFilter.lte = date;
+    }
+  }
+
+  if (dateTimeFilter.gte !== undefined || dateTimeFilter.lte !== undefined) {
+    filters.dateTime = dateTimeFilter;
+  }
+
+  for (const field of ["minPrice", "maxPrice"] as const) {
+    const value = query[field];
+    if (value === undefined) {
+      continue;
+    }
+    if (typeof value !== "string" || !/^\d+$/.test(value)) {
+      return { message: `${field} must be a non-negative integer` };
+    }
+    const price = Number(value);
+    if (!Number.isSafeInteger(price) || price > 2147483647) {
+      return { message: `${field} must be a valid price` };
+    }
+
+    if (field === "minPrice") {
+      minPrice = price;
+      priceFilter.gte = price;
+    } else {
+      maxPrice = price;
+      priceFilter.lte = price;
+    }
+  }
+
+  if (priceFilter.gte !== undefined || priceFilter.lte !== undefined) {
+    filters.ticketPrice = priceFilter;
+  }
+
+  if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+    return { message: "minPrice must not exceed maxPrice" };
+  }
+
+  return { filters };
+}
+
 eventRouter.use(authenticate);
+
+eventRouter.get("/search", async (request, response, next) => {
+  const parsed = parseSearchFilters(request.query);
+  if (!parsed.filters) {
+    response.status(400).json({ message: parsed.message });
+    return;
+  }
+
+  try {
+    const events = await prisma.event.findMany({
+      where: parsed.filters,
+      orderBy: { dateTime: "asc" }
+    });
+    response.status(200).json(events);
+  } catch (error) {
+    next(error);
+  }
+});
 
 eventRouter.get("/", async (_request, response, next) => {
   try {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import EventCard from "../components/EventCard";
+import BookingModal from "../components/BookingModal";
 import SearchFilterBar, {
   type SearchFilters
 } from "../components/SearchFilterBar";
@@ -99,7 +100,9 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [hasActiveFilters, setHasActiveFilters] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const requestId = useRef(0);
+  const activeSearchParams = useRef<SearchParams | undefined>(undefined);
 
   const loadEvents = useCallback(async (params?: SearchParams) => {
     const currentRequestId = ++requestId.current;
@@ -149,6 +152,12 @@ export default function DashboardPage() {
     };
   }, []);
 
+  const handleReset = () => {
+    setHasActiveFilters(false);
+    activeSearchParams.current = undefined;
+    void loadEvents();
+  };
+
   const handleSearch = (filters: SearchFilters) => {
     const result = buildSearchParams(filters);
     setErrorMessage(result.error ?? "");
@@ -159,13 +168,13 @@ export default function DashboardPage() {
     const params = result.params ?? {};
     const hasFilters = Object.keys(params).length > 0;
     setHasActiveFilters(hasFilters);
-    void loadEvents(hasFilters ? params : undefined);
+    activeSearchParams.current = hasFilters ? params : undefined;
+    void loadEvents(activeSearchParams.current);
   };
 
-  const handleReset = () => {
-    setHasActiveFilters(false);
-    void loadEvents();
-  };
+  const refreshEvents = useCallback(() => {
+    void loadEvents(activeSearchParams.current);
+  }, [loadEvents]);
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
@@ -206,7 +215,11 @@ export default function DashboardPage() {
         ) : events.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {events.map((event) => (
-              <EventCard key={event.id} event={event} />
+              <EventCard
+                key={event.id}
+                event={event}
+                onBookClick={setSelectedEvent}
+              />
             ))}
           </div>
         ) : (
@@ -222,6 +235,14 @@ export default function DashboardPage() {
           </div>
         )}
       </section>
+
+      {selectedEvent && (
+        <BookingModal
+          event={selectedEvent}
+          onClose={() => setSelectedEvent(null)}
+          onSuccess={refreshEvents}
+        />
+      )}
     </main>
   );
 }

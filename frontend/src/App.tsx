@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
+import MyBookingsPage from "./pages/MyBookingsPage";
 
 function AppLayout() {
   return (
@@ -53,10 +54,7 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
               <Route path="/" element={<DashboardPage />} />
-              <Route
-                path="my-bookings"
-                element={<PlaceholderPage title="My Bookings" />}
-              />
+              <Route path="my-bookings" element={<MyBookingsPage />} />
               <Route element={<ProtectedRoute adminOnly />}>
                 <Route path="admin" element={<PlaceholderPage title="Admin" />} />
               </Route>

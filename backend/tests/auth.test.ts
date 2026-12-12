@@ -8,6 +8,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await prisma.booking.deleteMany();
   await prisma.user.deleteMany();
 });
 

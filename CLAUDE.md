@@ -321,7 +321,7 @@ Every endpoint must be tested against the following scenarios.
 | Run integration tests | `npm run test:integration` |
 | Run tests in watch mode | `npm run test -- --watch` |
 | Generate test coverage | `npm run test:coverage` |
-| Run database migrations | `npm run migrate` |
+| Sync the Prisma schema to the configured database | `npm run db:push` |
 | Start development server | `npm run dev` |
 
 ### 7.2 Frontend Commands

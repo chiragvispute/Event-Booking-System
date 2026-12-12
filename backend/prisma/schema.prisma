@@ -80,6 +80,7 @@ model Event {
   venue          Venue     @relation(fields: [venueId], references: [id], onDelete: Restrict)
   bookings       Booking[]
   seatLogs       SeatLog[]
+  tiers          TicketTier[]
 
   @@index([venueId], name: "idx_events_venue_id")
   @@index([dateTime, ticketPrice], name: "idx_events_date_price")
@@ -89,10 +90,29 @@ model Event {
   @@map("events")
 }
 
+model TicketTier {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId        String   @map("event_id") @db.Uuid
+  name           String   @db.VarChar(100)
+  price          Int
+  seatsAvailable Int      @map("seats_available")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  event          Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  bookings       Booking[]
+  seatLogs       SeatLog[]
+
+  @@unique([eventId, name], name: "uq_ticket_tiers_event_name")
+  @@index([eventId], name: "idx_ticket_tiers_event_id")
+  @@map("ticket_tiers")
+}
+
 model Booking {
   id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId      String        @map("user_id") @db.Uuid
   eventId     String        @map("event_id") @db.Uuid
+  tierId      String?       @map("tier_id") @db.Uuid
   tickets     Int
   
   // Immutable snapshot of (ticketPrice * tickets) calculated at write time
@@ -106,10 +126,12 @@ model Booking {
 
   user        User          @relation(fields: [userId], references: [id], onDelete: Restrict)
   event       Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  tier        TicketTier?   @relation(fields: [tierId], references: [id], onDelete: SetNull)
   seatLogs    SeatLog[]
 
   @@index([userId, status], name: "idx_bookings_user_status")
   @@index([eventId, status], name: "idx_bookings_event_status")
+  @@index([tierId], name: "idx_bookings_tier_id")
 
   @@map("bookings")
 }
@@ -118,6 +140,7 @@ model SeatLog {
   id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   eventId     String        @map("event_id") @db.Uuid
   bookingId   String?       @map("booking_id") @db.Uuid
+  tierId      String?       @map("tier_id") @db.Uuid
   actorId     String?       @map("actor_id") @db.Uuid
   action      SeatLogAction
   
@@ -132,10 +155,12 @@ model SeatLog {
   // Append-only audit trail: no updatedAt field
   event       Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
   booking     Booking?      @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  tier        TicketTier?   @relation(fields: [tierId], references: [id], onDelete: SetNull)
   actor       User?         @relation("ActorSeatLogs", fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([eventId, createdAt], name: "idx_seat_logs_event_timeline")
   @@index([bookingId], name: "idx_seat_logs_booking_id")
+  @@index([tierId], name: "idx_seat_logs_tier_id")
   @@index([actorId], name: "idx_seat_logs_actor_id")
 
   @@map("seat_logs")

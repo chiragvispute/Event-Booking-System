@@ -38,7 +38,7 @@ For local development, follow Section 5, **Local Setup & Installation**: configu
 VITE_API_URL=https://event-booking-system-u87z.onrender.com/api
 ```
 
-The Render `CORS_ORIGINS` setting must also allow the local Vite origin (normally `http://localhost:5173`) for that setup.
+The Render `CORS_ORIGIN` setting must also allow the local Vite origin (normally `http://localhost:5173`) for that setup.
 
 ## 3. Tech Stack & Architectural Highlights
 
@@ -111,7 +111,7 @@ Edit `backend/.env` and set values appropriate for your local environment:
 
 ```dotenv
 PORT=3000
-CORS_ORIGINS=http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174
+CORS_ORIGIN="http://localhost:5173"
 JWT_SECRET=replace-this-with-a-long-random-secret
 DATABASE_URL="postgresql://<USER>:<PASSWORD>@<HOST>:5432/event_booking_dev?schema=public"
 ```

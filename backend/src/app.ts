@@ -8,19 +8,29 @@ import { prisma } from "./lib/prisma.js";
 
 export const app = express();
 
-const corsOrigins = (
-  process.env.CORS_ORIGINS ??
-  "http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174"
-)
+const configuredCorsOrigin = process.env.CORS_ORIGIN?.trim().replace(/\/$/, "");
+const legacyCorsOrigins = (process.env.CORS_ORIGINS ?? "")
   .split(",")
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/$/, ""))
   .filter(Boolean);
+const corsOrigins = new Set([
+  "https://voluble-licorice-b291e5.netlify.app",
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "http://127.0.0.1:5173",
+  "http://127.0.0.1:5174",
+  ...(configuredCorsOrigin ? [configuredCorsOrigin] : []),
+  ...legacyCorsOrigins
+]);
 
 app.use(
   cors({
-    origin: corsOrigins,
-    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Authorization", "Content-Type"]
+    origin: (origin, callback) => {
+      callback(null, !origin || corsOrigins.has(origin));
+    },
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true
   })
 );
 app.use(express.json({ limit: "10kb" }));

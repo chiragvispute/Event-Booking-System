@@ -1,8 +1,142 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
 generator client {
   provider = "prisma-client-js"
 }
 
-datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+enum Role {
+  USER
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+
+  @@map("booking_status")
+}
+
+enum SeatLogAction {
+  INITIAL_ALLOCATION
+  BOOKING_RESERVATION
+  CANCELLATION_REFUND
+  ADMIN_REPLENISHMENT
+  ADMIN_CORRECTION
+
+  @@map("seat_log_action")
+}
+
+model Venue {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @db.VarChar(255)
+  city      String   @db.VarChar(100)
+  address   String   @db.Text
+  capacity  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  events    Event[]
+
+  @@index([city], name: "idx_venues_city")
+  @@index([name], name: "idx_venues_name")
+  @@map("venues")
+}
+
+model User {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String    @unique @db.VarChar(255)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  role         Role      @default(USER)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  bookings     Booking[]
+  seatLogs     SeatLog[] @relation("ActorSeatLogs")
+
+  @@map("users")
+}
+
+model Event {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  venueId        String    @map("venue_id") @db.Uuid
+  eventCode      String    @unique @map("event_code") @db.VarChar(50)
+  name           String    @db.VarChar(255)
+  category       String    @db.VarChar(100)
+  dateTime       DateTime  @map("date_time") @db.Timestamptz(6)
+  
+  // Stored in minor currency units (cents/paise) to prevent IEEE 754 precision issues
+  ticketPrice    Int       @map("ticket_price")
+  seatsAvailable Int       @map("seats_available")
+  
+  isDeleted      Boolean   @default(false) @map("is_deleted")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  venue          Venue     @relation(fields: [venueId], references: [id], onDelete: Restrict)
+  bookings       Booking[]
+  seatLogs       SeatLog[]
+
+  @@index([venueId], name: "idx_events_venue_id")
+  @@index([dateTime, ticketPrice], name: "idx_events_date_price")
+  @@index([isDeleted, dateTime], name: "idx_events_active_discovery")
+  @@index([category], name: "idx_events_category")
+
+  @@map("events")
+}
+
+model Booking {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  eventId     String        @map("event_id") @db.Uuid
+  tickets     Int
+  
+  // Immutable snapshot of (ticketPrice * tickets) calculated at write time
+  totalPrice  Int           @map("total_price")
+  
+  status      BookingStatus @default(CONFIRMED)
+  bookedAt    DateTime      @default(now()) @map("booked_at") @db.Timestamptz(6)
+  cancelledAt DateTime?     @map("cancelled_at") @db.Timestamptz(6)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  event       Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  seatLogs    SeatLog[]
+
+  @@index([userId, status], name: "idx_bookings_user_status")
+  @@index([eventId, status], name: "idx_bookings_event_status")
+
+  @@map("bookings")
+}
+
+model SeatLog {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventId     String        @map("event_id") @db.Uuid
+  bookingId   String?       @map("booking_id") @db.Uuid
+  actorId     String?       @map("actor_id") @db.Uuid
+  action      SeatLogAction
+  
+  // Signed integer: negative for reservations (-2), positive for returns/restocks (+2, +50)
+  delta       Int
+  seatsBefore Int           @map("seats_before")
+  seatsAfter  Int           @map("seats_after")
+  
+  reason      String?       @db.VarChar(255)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  // Append-only audit trail: no updatedAt field
+  event       Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  booking     Booking?      @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  actor       User?         @relation("ActorSeatLogs", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([eventId, createdAt], name: "idx_seat_logs_event_timeline")
+  @@index([bookingId], name: "idx_seat_logs_booking_id")
+  @@index([actorId], name: "idx_seat_logs_actor_id")
+
+  @@map("seat_logs")
 }

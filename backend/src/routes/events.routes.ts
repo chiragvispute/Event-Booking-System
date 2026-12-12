@@ -6,7 +6,11 @@ import {
   requireAdmin,
   type AuthContext
 } from "../middleware/auth.middleware.js";
-import { addEventSeats } from "../services/events.service.js";
+import {
+  addEventSeats,
+  createEvent
+} from "../services/events.service.js";
+import type { TicketTierInput } from "../repositories/events.repository.js";
 
 type EventFields = {
   eventCode?: string;
@@ -16,6 +20,7 @@ type EventFields = {
   dateTime?: Date;
   ticketPrice?: number;
   seatsAvailable?: number;
+  tiers?: TicketTierInput[];
 };
 
 const eventRouter = Router();
@@ -27,7 +32,8 @@ const writableFields = new Set([
   "category",
   "dateTime",
   "ticketPrice",
-  "seatsAvailable"
+  "seatsAvailable",
+  "tiers"
 ]);
 
 function parseEventFields(
@@ -43,12 +49,18 @@ function parseEventFields(
   if (keys.some((key) => !writableFields.has(key))) {
     return { message: "Event details contain an unsupported field" };
   }
+  if (partial && "tiers" in input) {
+    return { message: "Ticket tiers can only be provided when creating an event" };
+  }
   if (partial && keys.length === 0) {
     return { message: "At least one event field must be provided" };
   }
 
   const fields: EventFields = {};
-  const required = (key: string) => !partial && !(key in input);
+  const required = (key: string) =>
+    !partial &&
+    !(key in input) &&
+    !("tiers" in input && (key === "ticketPrice" || key === "seatsAvailable"));
 
   if (required("eventCode") || "eventCode" in input) {
     const value = input.eventCode;
@@ -94,6 +106,62 @@ function parseEventFields(
     fields.dateTime = dateTime;
   }
 
+  if ("tiers" in input) {
+    if (!Array.isArray(input.tiers) || input.tiers.length === 0) {
+      return { message: "tiers must be a non-empty array" };
+    }
+
+    const tierNames = new Set<string>();
+    const tiers: TicketTierInput[] = [];
+    for (const tier of input.tiers) {
+      if (typeof tier !== "object" || tier === null || Array.isArray(tier)) {
+        return { message: "Each tier must contain a name, price, and seatsAvailable" };
+      }
+
+      const candidate = tier as Record<string, unknown>;
+      const name =
+        typeof candidate.name === "string" ? candidate.name.trim() : "";
+      if (!name || name.length > 100) {
+        return { message: "Each tier name must be between 1 and 100 characters" };
+      }
+      if (tierNames.has(name.toLocaleLowerCase())) {
+        return { message: "Tier names must be unique within an event" };
+      }
+      if (
+        typeof candidate.price !== "number" ||
+        !Number.isInteger(candidate.price) ||
+        candidate.price < 0 ||
+        candidate.price > 2147483647
+      ) {
+        return { message: "Each tier price must be a non-negative integer" };
+      }
+      if (
+        typeof candidate.seatsAvailable !== "number" ||
+        !Number.isInteger(candidate.seatsAvailable) ||
+        candidate.seatsAvailable < 0 ||
+        candidate.seatsAvailable > 2147483647
+      ) {
+        return { message: "Each tier seatsAvailable must be a non-negative integer" };
+      }
+
+      tierNames.add(name.toLocaleLowerCase());
+      tiers.push({
+        name,
+        price: candidate.price,
+        seatsAvailable: candidate.seatsAvailable
+      });
+    }
+
+    const totalSeats = tiers.reduce((total, tier) => total + tier.seatsAvailable, 0);
+    if (!Number.isSafeInteger(totalSeats) || totalSeats > 2147483647) {
+      return { message: "The total available seat count is too large" };
+    }
+
+    fields.tiers = tiers;
+    fields.seatsAvailable = totalSeats;
+    fields.ticketPrice = Math.min(...tiers.map((tier) => tier.price));
+  }
+
   for (const key of ["ticketPrice", "seatsAvailable"] as const) {
     if (required(key) || key in input) {
       const value = input[key];
@@ -109,10 +177,31 @@ function parseEventFields(
     }
   }
 
+  if (fields.tiers) {
+    fields.seatsAvailable = fields.tiers.reduce(
+      (total, tier) => total + tier.seatsAvailable,
+      0
+    );
+    fields.ticketPrice = Math.min(...fields.tiers.map((tier) => tier.price));
+  }
+
   return { fields };
 }
 
-function isCompleteEventFields(fields: EventFields): fields is Required<EventFields> {
+type CompleteEventFields = Required<
+  Pick<
+    EventFields,
+    | "eventCode"
+    | "name"
+    | "venueId"
+    | "category"
+    | "dateTime"
+    | "ticketPrice"
+    | "seatsAvailable"
+  >
+>;
+
+function isCompleteEventFields(fields: EventFields): fields is CompleteEventFields {
   return (
     fields.eventCode !== undefined &&
     fields.name !== undefined &&
@@ -238,7 +327,10 @@ eventRouter.get("/search", async (request, response, next) => {
     const events = await prisma.event.findMany({
       where: parsed.filters,
       orderBy: { dateTime: "asc" },
-      include: { venue: { select: { name: true } } }
+      include: {
+        venue: { select: { name: true } },
+        tiers: { orderBy: { name: "asc" } }
+      }
     });
     response.status(200).json(events);
   } catch (error) {
@@ -254,7 +346,10 @@ eventRouter.get("/", async (_request, response, next) => {
         isDeleted: false
       },
       orderBy: { dateTime: "asc" },
-      include: { venue: { select: { name: true } } }
+      include: {
+        venue: { select: { name: true } },
+        tiers: { orderBy: { name: "asc" } }
+      }
     });
     response.status(200).json(events);
   } catch (error) {
@@ -280,22 +375,7 @@ eventRouter.post("/", requireAdmin, async (request, response, next) => {
     }
 
     const auth = response.locals.auth as AuthContext;
-    const event = await prisma.$transaction(async (transaction) => {
-      const createdEvent = await transaction.event.create({
-        data: fields
-      });
-      await transaction.seatLog.create({
-        data: {
-          eventId: createdEvent.id,
-          actorId: auth.userId,
-          action: "INITIAL_ALLOCATION",
-          delta: createdEvent.seatsAvailable,
-          seatsBefore: 0,
-          seatsAfter: createdEvent.seatsAvailable
-        }
-      });
-      return createdEvent;
-    });
+    const event = await createEvent(fields, auth.userId);
     response.status(201).json(event);
   } catch (error) {
     sendDatabaseError(error, response, next);
@@ -313,6 +393,7 @@ eventRouter.put("/:id", requireAdmin, async (request, response, next) => {
     response.status(400).json({ message: parsed.message });
     return;
   }
+  const { tiers: _tiers, ...updateFields } = parsed.fields;
 
   try {
     const existing = await prisma.event.findUnique({
@@ -320,6 +401,20 @@ eventRouter.put("/:id", requireAdmin, async (request, response, next) => {
     });
     if (!existing || existing.isDeleted) {
       response.status(404).json({ message: "Event not found" });
+      return;
+    }
+
+    const existingTiers = await prisma.ticketTier.findMany({
+      where: { eventId: request.params.id }
+    });
+    if (
+      existingTiers.length > 1 &&
+      (updateFields.ticketPrice !== undefined ||
+        updateFields.seatsAvailable !== undefined)
+    ) {
+      response.status(400).json({
+        message: "Update multi-tier pricing or capacity through its ticket tiers"
+      });
       return;
     }
 
@@ -333,9 +428,29 @@ eventRouter.put("/:id", requireAdmin, async (request, response, next) => {
       }
     }
 
-    const event = await prisma.event.update({
-      where: { id: request.params.id },
-      data: parsed.fields
+    const event = await prisma.$transaction(async (transaction) => {
+      const updatedEvent = await transaction.event.update({
+        where: { id: request.params.id },
+        data: updateFields
+      });
+
+      if (existingTiers.length === 1) {
+        const tierUpdate: Prisma.TicketTierUpdateManyMutationInput = {};
+        if (updateFields.ticketPrice !== undefined) {
+          tierUpdate.price = updateFields.ticketPrice;
+        }
+        if (updateFields.seatsAvailable !== undefined) {
+          tierUpdate.seatsAvailable = updateFields.seatsAvailable;
+        }
+        if (Object.keys(tierUpdate).length > 0) {
+          await transaction.ticketTier.update({
+            where: { id: existingTiers[0].id },
+            data: tierUpdate
+          });
+        }
+      }
+
+      return updatedEvent;
     });
     response.status(200).json(event);
   } catch (error) {
@@ -351,10 +466,20 @@ eventRouter.post("/:id/add-seats", requireAdmin, async (request, response, next)
 
   try {
     const auth = response.locals.auth as AuthContext;
+    const tierId = request.body?.tierId;
+    if (
+      tierId !== undefined &&
+      (typeof tierId !== "string" || !uuidPattern.test(tierId))
+    ) {
+      response.status(400).json({ message: "tierId must be a valid UUID" });
+      return;
+    }
+
     const result = await addEventSeats(
       request.params.id,
       auth.userId,
-      request.body?.seats
+      request.body?.seats,
+      tierId
     );
 
     if (result.kind === "invalid-seats") {
@@ -367,6 +492,14 @@ eventRouter.post("/:id/add-seats", requireAdmin, async (request, response, next)
     }
     if (result.kind === "overflow") {
       response.status(400).json({ message: "The available seat count is too large" });
+      return;
+    }
+    if (result.kind === "invalid-tier") {
+      response.status(400).json({ message: "The selected ticket tier is invalid" });
+      return;
+    }
+    if (result.kind === "tier-required") {
+      response.status(400).json({ message: "Select a ticket tier to add seats" });
       return;
     }
 

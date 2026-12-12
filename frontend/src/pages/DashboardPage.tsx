@@ -7,7 +7,12 @@ import SearchFilterBar, {
   type SearchFilters
 } from "../components/SearchFilterBar";
 import apiClient from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import type { Event } from "../types";
+import {
+  getSavedEventIds,
+  subscribeToSavedEvents
+} from "../utils/savedEvents";
 
 interface ApiError {
   message?: string;
@@ -153,6 +158,7 @@ function EventCardSkeleton() {
 }
 
 export default function DashboardPage() {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [urlSearchFilters] = useState(() => getUrlSearchFilters(searchParams));
   const [events, setEvents] = useState<Event[]>([]);
@@ -162,8 +168,22 @@ export default function DashboardPage() {
     Boolean(urlSearchFilters)
   );
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
+  const [showSavedEvents, setShowSavedEvents] = useState(false);
+  const [savedEventIds, setSavedEventIds] = useState<string[]>(() =>
+    getSavedEventIds(user?.id ?? null)
+  );
   const requestId = useRef(0);
   const activeSearchParams = useRef<SearchParams | undefined>(urlSearchFilters);
+  const visibleEvents = showSavedEvents
+    ? events.filter((event) => savedEventIds.includes(event.id))
+    : events;
+
+  useEffect(() => {
+    const refreshSavedEvents = () =>
+      setSavedEventIds(getSavedEventIds(user?.id ?? null));
+    refreshSavedEvents();
+    return subscribeToSavedEvents(user?.id ?? null, refreshSavedEvents);
+  }, [user?.id]);
 
   const loadEvents = useCallback(async (params?: SearchParams) => {
     const currentRequestId = ++requestId.current;
@@ -235,9 +255,28 @@ export default function DashboardPage() {
 
       <SearchFilterBar onSearch={handleSearch} onReset={handleReset} />
 
+      <div className="mt-5">
+        <button
+          type="button"
+          aria-pressed={showSavedEvents}
+          onClick={() => setShowSavedEvents((current) => !current)}
+          className={`rounded-lg border px-4 py-2.5 text-sm font-bold transition ${
+            showSavedEvents
+              ? "border-accent-green/30 bg-accent-green/15 text-accent-green"
+              : "border-white/10 bg-bg-surface text-zinc-300 hover:bg-bg-elevated hover:text-white"
+          }`}
+        >
+          {showSavedEvents ? "Showing Saved Events" : "Saved Events"}
+        </button>
+      </div>
+
       <section className="mt-10" aria-live="polite">
         <h2 className="mb-5 font-display text-2xl font-bold tracking-tight text-white">
-          {hasActiveFilters ? "Search Results" : "Explore Events"}
+          {showSavedEvents
+            ? "Saved Events"
+            : hasActiveFilters
+              ? "Search Results"
+              : "Explore Events"}
         </h2>
 
         {errorMessage && (
@@ -258,9 +297,9 @@ export default function DashboardPage() {
               <EventCardSkeleton key={index} />
             ))}
           </div>
-        ) : events.length > 0 ? (
+        ) : visibleEvents.length > 0 ? (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {events.map((event) => (
+            {visibleEvents.map((event) => (
               <EventCard
                 key={event.id}
                 event={event}
@@ -271,12 +310,18 @@ export default function DashboardPage() {
         ) : (
           <div className="rounded-2xl border border-white/10 bg-bg-surface px-6 py-12 text-center">
             <h3 className="font-display text-lg font-bold text-white">
-              {hasActiveFilters ? "No matching events" : "No upcoming events"}
+              {showSavedEvents
+                ? "No saved events"
+                : hasActiveFilters
+                  ? "No matching events"
+                  : "No upcoming events"}
             </h3>
             <p className="mt-2 text-sm text-zinc-400">
-              {hasActiveFilters
-                ? "Try adjusting or resetting your filters."
-                : "Please check back soon for new events."}
+              {showSavedEvents
+                ? "Use the heart on an event card to save it for later."
+                : hasActiveFilters
+                  ? "Try adjusting or resetting your filters."
+                  : "Please check back soon for new events."}
             </p>
           </div>
         )}

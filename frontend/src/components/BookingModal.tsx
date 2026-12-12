@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import axios from "axios";
 import apiClient from "../api/client";
 import type { Event } from "../types";
@@ -34,8 +34,28 @@ export default function BookingModal({
   onSuccess
 }: BookingModalProps) {
   const [tickets, setTickets] = useState(1);
+  const [selectedTierId, setSelectedTierId] = useState(
+    () =>
+      event.tiers?.find((tier) => tier.name.toLocaleLowerCase() === "general")
+        ?.id ?? event.tiers?.[0]?.id ?? "legacy"
+  );
+  const [holdSeconds, setHoldSeconds] = useState(10 * 60);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const tiers =
+    event.tiers && event.tiers.length > 0
+      ? event.tiers
+      : [
+          {
+            id: "legacy",
+            eventId: event.id,
+            name: "General",
+            price: event.ticketPrice,
+            seatsAvailable: event.seatsAvailable
+          }
+        ];
+  const selectedTier =
+    tiers.find((tier) => tier.id === selectedTierId) ?? tiers[0];
   const eventDate = new Date(event.dateTime);
   const formattedDate = Number.isNaN(eventDate.getTime())
     ? "Date to be announced"
@@ -43,9 +63,17 @@ export default function BookingModal({
         dateStyle: "medium",
         timeStyle: "short"
       }).format(eventDate);
-  const totalPrice = tickets * event.ticketPrice;
+  const totalPrice = tickets * selectedTier.price;
   const canBook =
-    Number.isSafeInteger(event.seatsAvailable) && event.seatsAvailable >= 1;
+    Number.isSafeInteger(selectedTier.seatsAvailable) &&
+    selectedTier.seatsAvailable >= 1;
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setHoldSeconds((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const handleQuantityKeyDown = (keyboardEvent: KeyboardEvent<HTMLInputElement>) => {
     if ([".", ",", "e", "E", "+", "-"].includes(keyboardEvent.key)) {
@@ -59,7 +87,7 @@ export default function BookingModal({
       /^\d+$/.test(value) &&
       Number.isSafeInteger(quantity) &&
       quantity >= 1 &&
-      quantity <= event.seatsAvailable
+      quantity <= selectedTier.seatsAvailable
     ) {
       setTickets(quantity);
     }
@@ -71,7 +99,7 @@ export default function BookingModal({
       !canBook ||
       !Number.isSafeInteger(tickets) ||
       tickets < 1 ||
-      tickets > event.seatsAvailable
+      tickets > selectedTier.seatsAvailable
     ) {
       return;
     }
@@ -81,7 +109,9 @@ export default function BookingModal({
     try {
       const response = await apiClient.post(
         `/events/${event.id}/book`,
-        { tickets }
+        event.tiers?.length
+          ? { tickets, tierId: selectedTier.id }
+          : { tickets }
       );
       if (response.status !== 201) {
         setErrorMessage("The booking could not be confirmed. Please try again.");
@@ -135,21 +165,70 @@ export default function BookingModal({
           </button>
         </div>
 
+        <div className="mb-5 flex items-center justify-between rounded-lg border border-accent-green/30 bg-accent-green/10 px-4 py-3">
+          <span className="text-xs font-semibold text-zinc-300">
+            Checkout seat hold
+          </span>
+          <span className="text-sm font-bold tabular-nums text-accent-green">
+            Seats held for {String(Math.floor(holdSeconds / 60)).padStart(2, "0")}:
+            {String(holdSeconds % 60).padStart(2, "0")}
+          </span>
+        </div>
+
+        <fieldset className="mb-5">
+          <legend className="mb-2 text-sm font-medium text-zinc-300">
+            Choose your section
+          </legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {tiers.map((tier) => (
+              <button
+                key={tier.id}
+                type="button"
+                aria-pressed={selectedTier.id === tier.id}
+                disabled={tier.seatsAvailable < 1 || isSubmitting}
+                onClick={() => {
+                  setSelectedTierId(tier.id);
+                  setTickets((current) =>
+                    Math.min(current, Math.max(1, tier.seatsAvailable))
+                  );
+                }}
+                className={`rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  selectedTier.id === tier.id
+                    ? "border-brand-500 bg-brand-500/10"
+                    : "border-white/10 bg-bg-elevated hover:border-white/20"
+                }`}
+              >
+                <span className="block font-display text-sm font-bold text-white">
+                  {tier.name}
+                </span>
+                <span className="mt-1 flex items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold tabular-nums text-accent-green">
+                    {currencyFormatter.format(tier.price / 100)}
+                  </span>
+                  <span className="tabular-nums text-zinc-400">
+                    {tier.seatsAvailable} left
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
         <div className="mb-6 space-y-3 rounded-xl border border-white/10 bg-bg-elevated p-4">
           <h3 className="font-display text-lg font-bold leading-snug text-white">
             {event.name}
           </h3>
           <p className="text-sm text-zinc-400">{formattedDate}</p>
           <div className="flex items-center justify-between gap-4 text-sm">
-            <span className="text-zinc-400">Ticket price</span>
+            <span className="text-zinc-400">{selectedTier.name} ticket</span>
             <span className="font-semibold tabular-nums text-white">
-              {currencyFormatter.format(event.ticketPrice / 100)}
+              {currencyFormatter.format(selectedTier.price / 100)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-4 text-sm">
             <span className="text-zinc-400">Available seats</span>
             <span className="font-semibold tabular-nums text-accent-green">
-              {event.seatsAvailable}
+              {selectedTier.seatsAvailable}
             </span>
           </div>
         </div>
@@ -175,7 +254,7 @@ export default function BookingModal({
             type="number"
             inputMode="numeric"
             min={1}
-            max={event.seatsAvailable}
+            max={selectedTier.seatsAvailable}
             step={1}
             value={tickets}
             disabled={!canBook || isSubmitting}
@@ -188,10 +267,14 @@ export default function BookingModal({
           <button
             type="button"
             aria-label="Increase ticket quantity"
-            disabled={!canBook || tickets >= event.seatsAvailable || isSubmitting}
+            disabled={
+              !canBook ||
+              tickets >= selectedTier.seatsAvailable ||
+              isSubmitting
+            }
             onClick={() =>
               setTickets((current) =>
-                Math.min(event.seatsAvailable, current + 1)
+                Math.min(selectedTier.seatsAvailable, current + 1)
               )
             }
             className="h-11 w-11 rounded-lg border border-white/10 bg-bg-elevated text-lg font-bold text-white hover:bg-bg-surface disabled:cursor-not-allowed disabled:opacity-40"

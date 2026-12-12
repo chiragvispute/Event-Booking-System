@@ -1,7 +1,16 @@
 import {
   addSeatsToEvent,
+  createEventWithTiers,
+  type CreateEventInput,
   type AddSeatsResult
 } from "../repositories/events.repository.js";
+
+export function createEvent(
+  input: CreateEventInput,
+  actorId: string
+) {
+  return createEventWithTiers(input, actorId);
+}
 
 export type AddEventSeatsResult =
   | AddSeatsResult
@@ -10,7 +19,8 @@ export type AddEventSeatsResult =
 export function addEventSeats(
   eventId: string,
   actorId: string,
-  seats: unknown
+  seats: unknown,
+  tierId?: string
 ): Promise<AddEventSeatsResult> {
   if (
     typeof seats !== "number" ||
@@ -21,5 +31,5 @@ export function addEventSeats(
     return Promise.resolve({ kind: "invalid-seats" });
   }
 
-  return addSeatsToEvent(eventId, actorId, seats);
+  return addSeatsToEvent(eventId, actorId, seats, tierId);
 }

@@ -1,10 +1,12 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import axios from "axios";
 import apiClient from "../api/client";
+import type { TicketTier } from "../types";
 
 interface AddSeatsModalProps {
   eventId: string;
   eventName: string;
+  tiers?: TicketTier[];
   onClose: () => void;
   onSuccess: (seatsAvailable: number) => void;
 }
@@ -26,10 +28,16 @@ function getErrorMessage(error: unknown): string {
 export default function AddSeatsModal({
   eventId,
   eventName,
+  tiers = [],
   onClose,
   onSuccess
 }: AddSeatsModalProps) {
   const [seats, setSeats] = useState("");
+  const [selectedTierId, setSelectedTierId] = useState(
+    () =>
+      tiers.find((tier) => tier.name.toLocaleLowerCase() === "general")?.id ??
+      (tiers.length === 1 ? tiers[0].id : "")
+  );
   const [updatedSeats, setUpdatedSeats] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -52,13 +60,20 @@ export default function AddSeatsModal({
       setErrorMessage("Enter a positive whole number of seats.");
       return;
     }
+    if (tiers.length > 1 && !selectedTierId) {
+      setErrorMessage("Choose the section that should receive the additional seats.");
+      return;
+    }
 
     setIsSubmitting(true);
     setErrorMessage("");
     try {
       const response = await apiClient.post<{ seatsAvailable: number }>(
         `/events/${eventId}/add-seats`,
-        { seats: seatCount }
+        {
+          seats: seatCount,
+          ...(selectedTierId ? { tierId: selectedTierId } : {})
+        }
       );
       setUpdatedSeats(response.data.seatsAvailable);
       onSuccess(response.data.seatsAvailable);
@@ -110,6 +125,27 @@ export default function AddSeatsModal({
 
         {updatedSeats === null ? (
           <form onSubmit={(submitEvent) => void handleSubmit(submitEvent)}>
+            {tiers.length > 1 && (
+              <label className="mb-4 block text-sm font-medium text-zinc-300">
+                Seating section
+                <select
+                  required
+                  value={selectedTierId}
+                  onChange={(changeEvent) => {
+                    setSelectedTierId(changeEvent.currentTarget.value);
+                    setErrorMessage("");
+                  }}
+                  className="mt-2 h-11 w-full rounded-lg border border-white/10 bg-bg-elevated px-3 text-sm text-white outline-none focus:border-brand-500"
+                >
+                  <option value="">Select a section</option>
+                  {tiers.map((tier) => (
+                    <option key={tier.id} value={tier.id}>
+                      {tier.name} ({tier.seatsAvailable} seats)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label
               htmlFor="additional-seats"
               className="block text-sm font-medium text-zinc-300"

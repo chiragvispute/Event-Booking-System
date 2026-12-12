@@ -282,16 +282,9 @@ export default function AdminDashboardPage() {
         <AddSeatsModal
           eventId={eventForSeats.id}
           eventName={eventForSeats.name}
+          tiers={eventForSeats.tiers}
           onClose={() => setEventForSeats(null)}
-          onSuccess={(seatsAvailable) => {
-            setEvents((currentEvents) =>
-              currentEvents.map((event) =>
-                event.id === eventForSeats.id
-                  ? { ...event, seatsAvailable }
-                  : event
-              )
-            );
-          }}
+          onSuccess={() => void loadEvents()}
         />
       )}
     </main>

@@ -17,9 +17,18 @@ export interface Event {
   dateTime: string;
   ticketPrice: number;
   seatsAvailable: number;
+  tiers?: TicketTier[];
   isDeleted: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface TicketTier {
+  id: string;
+  eventId: string;
+  name: string;
+  price: number;
+  seatsAvailable: number;
 }
 
 export type BookingStatus = "CONFIRMED" | "CANCELLED";
@@ -30,6 +39,8 @@ export interface Booking {
   eventId: string;
   tickets: number;
   totalPrice: number;
+  tierId?: string | null;
+  tier?: TicketTier | null;
   status: BookingStatus;
   bookedAt: string;
   cancelledAt: string | null;

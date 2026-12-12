@@ -7,6 +7,12 @@ export type BookingResult =
   | { kind: "past" }
   | { kind: "insufficient" };
 
+export type CancellationResult =
+  | { kind: "cancelled" }
+  | { kind: "not-found" }
+  | { kind: "past" }
+  | { kind: "already-cancelled" };
+
 export class BookingTotalPriceError extends Error {}
 
 const maxInteger = 2147483647;
@@ -67,6 +73,76 @@ export async function reserveSeatsAndCreateBooking(
     });
 
     return { kind: "booked", booking };
+  });
+}
+
+export async function cancelBookingForUser(
+  bookingId: string,
+  userId: string
+): Promise<CancellationResult> {
+  return prisma.$transaction(async (transaction) => {
+    const bookings = await transaction.$queryRaw<
+      Array<{ event_id: string; tickets: number }>
+    >`
+      UPDATE bookings AS booking
+      SET status = 'CANCELLED'::booking_status,
+          cancelled_at = CURRENT_TIMESTAMP,
+          updated_at = CURRENT_TIMESTAMP
+      FROM events AS event_record
+      WHERE booking.id = ${bookingId}::uuid
+        AND booking.user_id = ${userId}::uuid
+        AND booking.status = 'CONFIRMED'::booking_status
+        AND event_record.id = booking.event_id
+        AND event_record.date_time > CURRENT_TIMESTAMP
+      RETURNING booking.event_id, booking.tickets
+    `;
+
+    if (bookings.length === 0) {
+      const existingBookings = await transaction.$queryRaw<
+        Array<{ status: string; eventStarted: boolean }>
+      >`
+        SELECT booking.status::text AS status,
+               event_record.date_time <= CURRENT_TIMESTAMP AS "eventStarted"
+        FROM bookings AS booking
+        JOIN events AS event_record ON event_record.id = booking.event_id
+        WHERE booking.id = ${bookingId}::uuid
+          AND booking.user_id = ${userId}::uuid
+      `;
+
+      const existingBooking = existingBookings[0];
+      if (!existingBooking) {
+        return { kind: "not-found" };
+      }
+      if (existingBooking.status === "CANCELLED") {
+        return { kind: "already-cancelled" };
+      }
+      if (existingBooking.eventStarted) {
+        return { kind: "past" };
+      }
+      return { kind: "not-found" };
+    }
+
+    const { event_id: eventId, tickets } = bookings[0];
+    const event = await transaction.event.update({
+      where: { id: eventId },
+      data: { seatsAvailable: { increment: tickets } },
+      select: { seatsAvailable: true }
+    });
+
+    await transaction.seatLog.create({
+      data: {
+        eventId,
+        bookingId,
+        actorId: userId,
+        action: "CANCELLATION_REFUND",
+        delta: tickets,
+        seatsBefore: event.seatsAvailable - tickets,
+        seatsAfter: event.seatsAvailable,
+        reason: "CANCELLED"
+      }
+    });
+
+    return { kind: "cancelled" };
   });
 }
 

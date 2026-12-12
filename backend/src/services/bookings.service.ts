@@ -1,5 +1,6 @@
 import {
   BookingTotalPriceError,
+  cancelBookingForUser as cancelBookingForUserRepository,
   findBookingsForUser,
   reserveSeatsAndCreateBooking,
   type BookingResult
@@ -36,4 +37,8 @@ export async function bookTickets(
 
 export function getBookingsForUser(userId: string) {
   return findBookingsForUser(userId);
+}
+
+export function cancelBookingForUser(bookingId: string, userId: string) {
+  return cancelBookingForUserRepository(bookingId, userId);
 }

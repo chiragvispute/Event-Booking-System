@@ -5,11 +5,45 @@ import {
 } from "../middleware/auth.middleware.js";
 import {
   bookTickets,
+  cancelBookingForUser,
   getBookingsForUser
 } from "../services/bookings.service.js";
 
 const bookingRouter = Router();
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+bookingRouter.post(
+  "/bookings/:id/cancel",
+  authenticate,
+  async (request: Request, response: Response, next: NextFunction) => {
+    const bookingId = request.params.id;
+    if (typeof bookingId !== "string" || !uuidPattern.test(bookingId)) {
+      response.status(404).json({ message: "Booking not found" });
+      return;
+    }
+
+    try {
+      const auth = response.locals.auth as AuthContext;
+      const outcome = await cancelBookingForUser(bookingId, auth.userId);
+      if (outcome.kind === "not-found") {
+        response.status(404).json({ message: "Booking not found" });
+        return;
+      }
+      if (outcome.kind === "past") {
+        response.status(400).json({ message: "The event has already started" });
+        return;
+      }
+      if (outcome.kind === "already-cancelled") {
+        response.status(400).json({ message: "The booking is already cancelled" });
+        return;
+      }
+
+      response.status(200).json({ message: "Booking cancelled" });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 bookingRouter.post(
   "/events/:id/book",

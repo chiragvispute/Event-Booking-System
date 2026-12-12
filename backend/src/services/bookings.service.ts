@@ -14,7 +14,8 @@ export type BookTicketsResult =
 export async function bookTickets(
   eventId: string,
   userId: string,
-  tickets: unknown
+  tickets: unknown,
+  tierId?: string
 ): Promise<BookTicketsResult> {
   if (
     typeof tickets !== "number" ||
@@ -26,7 +27,12 @@ export async function bookTickets(
   }
 
   try {
-    return await reserveSeatsAndCreateBooking(eventId, userId, tickets);
+    return await reserveSeatsAndCreateBooking(
+      eventId,
+      userId,
+      tickets,
+      tierId
+    );
   } catch (error) {
     if (error instanceof BookingTotalPriceError) {
       return { kind: "total-too-large" };

@@ -57,7 +57,21 @@ bookingRouter.post(
 
     try {
       const auth = response.locals.auth as AuthContext;
-      const outcome = await bookTickets(eventId, auth.userId, request.body?.tickets);
+      const tierId = request.body?.tierId;
+      if (
+        tierId !== undefined &&
+        (typeof tierId !== "string" || !uuidPattern.test(tierId))
+      ) {
+        response.status(400).json({ message: "tierId must be a valid UUID" });
+        return;
+      }
+
+      const outcome = await bookTickets(
+        eventId,
+        auth.userId,
+        request.body?.tickets,
+        tierId
+      );
       if (outcome.kind === "invalid-tickets") {
         response.status(400).json({ message: "tickets must be a positive integer" });
         return;
@@ -76,6 +90,14 @@ bookingRouter.post(
       }
       if (outcome.kind === "insufficient") {
         response.status(400).json({ message: "There are not enough seats available" });
+        return;
+      }
+      if (outcome.kind === "invalid-tier") {
+        response.status(400).json({ message: "The selected ticket tier is invalid" });
+        return;
+      }
+      if (outcome.kind === "tier-required") {
+        response.status(400).json({ message: "Select a ticket tier to continue" });
         return;
       }
 

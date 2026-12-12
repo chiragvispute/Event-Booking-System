@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
+import { QRCodeSVG } from "qrcode.react";
 import apiClient from "../api/client";
 import type { Booking } from "../types";
 
@@ -47,6 +48,7 @@ export default function MyBookingsPage() {
     null
   );
   const [currentTime, setCurrentTime] = useState<number | null>(null);
+  const [ticketBooking, setTicketBooking] = useState<Booking | null>(null);
 
   const loadBookings = useCallback(async () => {
     setIsLoading(true);
@@ -119,6 +121,52 @@ export default function MyBookingsPage() {
     } finally {
       setCancellingBookingId(null);
     }
+  };
+
+  const downloadCalendar = (booking: Booking) => {
+    const event = booking.event;
+    if (!event) {
+      return;
+    }
+
+    const start = new Date(event.dateTime);
+    if (Number.isNaN(start.getTime())) {
+      return;
+    }
+    const end = new Date(start.getTime() + 60 * 60 * 1000);
+    const formatIcsDate = (date: Date) =>
+      date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+    const escapeIcsText = (value: string) =>
+      value
+        .replace(/\\/g, "\\\\")
+        .replace(/,/g, "\\,")
+        .replace(/;/g, "\\;")
+        .replace(/\r?\n/g, "\\n");
+    const location = event.venue?.name ?? "Venue details unavailable";
+    const calendar = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//StagePass//M-Ticket//EN",
+      "CALSCALE:GREGORIAN",
+      "BEGIN:VEVENT",
+      `UID:booking-${booking.id}@stagepass`,
+      `DTSTAMP:${formatIcsDate(new Date())}`,
+      `DTSTART:${formatIcsDate(start)}`,
+      `DTEND:${formatIcsDate(end)}`,
+      `SUMMARY:${escapeIcsText(event.name)}`,
+      `LOCATION:${escapeIcsText(location)}`,
+      `DESCRIPTION:${escapeIcsText(`StagePass booking ${booking.id}`)}`,
+      "END:VEVENT",
+      "END:VCALENDAR"
+    ].join("\r\n") + "\r\n";
+    const blob = new Blob([calendar], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const downloadLink = document.createElement("a");
+    downloadLink.href = url;
+    const safeEventCode = event.eventCode.replace(/[^a-zA-Z0-9_-]/g, "-");
+    downloadLink.download = `StagePass-${safeEventCode}.ics`;
+    downloadLink.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -232,9 +280,129 @@ export default function MyBookingsPage() {
                       : "Cancel Booking"}
                   </button>
                 )}
+                {booking.status === "CONFIRMED" && (
+                  <button
+                    type="button"
+                    onClick={() => setTicketBooking(booking)}
+                    className="mt-3 w-full rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-700 active:bg-brand-800"
+                  >
+                    View M-Ticket
+                  </button>
+                )}
               </article>
             );
           })}
+        </div>
+      )}
+
+      {ticketBooking?.event && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-4"
+          onMouseDown={(mouseEvent) => {
+            if (mouseEvent.target === mouseEvent.currentTarget) {
+              setTicketBooking(null);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="m-ticket-title"
+            className="my-auto w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-bg-surface shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-white/10 bg-bg-elevated p-5">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-accent-green">
+                  StagePass • M-Ticket
+                </p>
+                <h2
+                  id="m-ticket-title"
+                  className="mt-2 font-display text-2xl font-bold tracking-tight text-white"
+                >
+                  {ticketBooking.event.name}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close M-Ticket"
+                onClick={() => setTicketBooking(null)}
+                className="rounded-lg px-2 py-1 text-xl leading-none text-zinc-400 hover:bg-bg-surface hover:text-white"
+              >
+                &times;
+              </button>
+            </div>
+
+            <div className="space-y-5 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="rounded-md border border-white/10 bg-bg-elevated px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-zinc-300">
+                  {ticketBooking.event.eventCode}
+                </span>
+                <span className="rounded-full border border-accent-green/30 bg-accent-green/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-accent-green">
+                  {ticketBooking.tier?.name ?? "General"}
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-white">
+                  {ticketBooking.event.venue?.name ?? "Venue details unavailable"}
+                </p>
+                <p className="text-xs text-zinc-400">
+                  {formatDateTime(ticketBooking.event.dateTime)}
+                </p>
+              </div>
+
+              <dl className="grid grid-cols-2 gap-4 border-y border-dashed border-white/15 py-4 text-sm">
+                <div>
+                  <dt className="text-xs text-zinc-400">Booking ID</dt>
+                  <dd className="mt-1 break-all font-mono text-xs text-zinc-200">
+                    {ticketBooking.id}
+                  </dd>
+                </div>
+                <div className="text-right">
+                  <dt className="text-xs text-zinc-400">Tickets</dt>
+                  <dd className="mt-1 font-semibold tabular-nums text-white">
+                    {ticketBooking.tickets}
+                  </dd>
+                </div>
+                <div className="col-span-2 flex items-center justify-between">
+                  <dt className="text-xs text-zinc-400">Locked-in total paid</dt>
+                  <dd className="font-semibold tabular-nums text-accent-green">
+                    {currencyFormatter.format(ticketBooking.totalPrice / 100)}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="flex flex-col items-center gap-2 rounded-lg bg-white p-4">
+                <QRCodeSVG
+                  value={JSON.stringify({
+                    type: "stagepass-ticket",
+                    version: 1,
+                    bookingId: ticketBooking.id,
+                    eventCode: ticketBooking.event.eventCode,
+                    tier: ticketBooking.tier?.name ?? "General",
+                    tickets: ticketBooking.tickets
+                  })}
+                  size={220}
+                  level="H"
+                  includeMargin
+                  fgColor="#0b0b0f"
+                  bgColor="#ffffff"
+                  title="Scannable StagePass ticket QR code"
+                />
+                <p className="text-center text-xs text-zinc-600">
+                  Scan for booking and ticket details
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => downloadCalendar(ticketBooking)}
+                className="w-full rounded-lg border border-white/10 px-4 py-3 text-sm font-bold text-zinc-200 transition hover:bg-bg-elevated hover:text-white"
+              >
+                Add to Calendar (.ics)
+              </button>
+            </div>
+          </section>
         </div>
       )}
     </main>

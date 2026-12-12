@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
+import HomePage from "./pages/HomePage";
 import LandingPage from "./pages/LandingPage";
 import MyBookingsPage from "./pages/MyBookingsPage";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
@@ -21,7 +22,7 @@ function AppLayout() {
 
 function PublicOnly({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  return user ? <Navigate to="/events" replace /> : <>{children}</>;
+  return user ? <Navigate to="/home" replace /> : <>{children}</>;
 }
 
 export default function App() {
@@ -50,6 +51,7 @@ export default function App() {
           </Route>
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
+              <Route path="/home" element={<HomePage />} />
               <Route path="/events" element={<DashboardPage />} />
               <Route path="my-bookings" element={<MyBookingsPage />} />
               <Route element={<ProtectedRoute adminOnly />}>

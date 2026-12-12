@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
+import { useSearchParams } from "react-router-dom";
 import EventCard from "../components/EventCard";
 import BookingModal from "../components/BookingModal";
 import SearchFilterBar, {
@@ -13,6 +14,17 @@ interface ApiError {
 }
 
 type SearchParams = Record<string, string>;
+
+function getUrlSearchFilters(searchParams: URLSearchParams): SearchParams | undefined {
+  const params: SearchParams = {};
+  for (const field of ["name", "category"] as const) {
+    const value = searchParams.get(field)?.trim();
+    if (value) {
+      params[field] = value;
+    }
+  }
+  return Object.keys(params).length > 0 ? params : undefined;
+}
 
 const maximumPriceInMinorUnits = 2147483647;
 
@@ -70,6 +82,51 @@ function buildSearchParams(
   return { params };
 }
 
+function filterEvents(events: Event[], params?: SearchParams): Event[] {
+  if (!params) {
+    return events;
+  }
+
+  const name = params.name?.toLocaleLowerCase();
+  const venue = params.venue?.toLocaleLowerCase();
+  const category = params.category?.toLocaleLowerCase();
+  const startDate = params.startDate
+    ? new Date(params.startDate).getTime()
+    : undefined;
+  const endDate = params.endDate
+    ? new Date(params.endDate).getTime()
+    : undefined;
+  const minPrice = params.minPrice ? Number(params.minPrice) : undefined;
+  const maxPrice = params.maxPrice ? Number(params.maxPrice) : undefined;
+
+  return events.filter((event) => {
+    if (name && !event.name.toLocaleLowerCase().includes(name)) {
+      return false;
+    }
+    if (
+      venue &&
+      !event.venue?.name.toLocaleLowerCase().includes(venue)
+    ) {
+      return false;
+    }
+    if (category && !event.category.toLocaleLowerCase().includes(category)) {
+      return false;
+    }
+
+    const eventTime = new Date(event.dateTime).getTime();
+    if (startDate !== undefined && eventTime < startDate) {
+      return false;
+    }
+    if (endDate !== undefined && eventTime > endDate) {
+      return false;
+    }
+    if (minPrice !== undefined && event.ticketPrice < minPrice) {
+      return false;
+    }
+    return !(maxPrice !== undefined && event.ticketPrice > maxPrice);
+  });
+}
+
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError<ApiError>(error)) {
     return (
@@ -96,25 +153,25 @@ function EventCardSkeleton() {
 }
 
 export default function DashboardPage() {
+  const [searchParams] = useSearchParams();
+  const [urlSearchFilters] = useState(() => getUrlSearchFilters(searchParams));
   const [events, setEvents] = useState<Event[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
-  const [hasActiveFilters, setHasActiveFilters] = useState(false);
+  const [hasActiveFilters, setHasActiveFilters] = useState(
+    Boolean(urlSearchFilters)
+  );
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null);
   const requestId = useRef(0);
-  const activeSearchParams = useRef<SearchParams | undefined>(undefined);
+  const activeSearchParams = useRef<SearchParams | undefined>(urlSearchFilters);
 
   const loadEvents = useCallback(async (params?: SearchParams) => {
     const currentRequestId = ++requestId.current;
-    setIsLoading(true);
-    setErrorMessage("");
-
     try {
-      const response = params
-        ? await apiClient.get<Event[]>("/events/search", { params })
-        : await apiClient.get<Event[]>("/events");
+      const response = await apiClient.get<Event[]>("/events");
       if (currentRequestId === requestId.current) {
-        setEvents(response.data);
+        setEvents(filterEvents(response.data, params));
+        setErrorMessage("");
       }
     } catch (error: unknown) {
       if (currentRequestId === requestId.current) {
@@ -128,40 +185,25 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    const currentRequestId = ++requestId.current;
-    const loadUpcomingEvents = async () => {
-      try {
-        const response = await apiClient.get<Event[]>("/events");
-        if (currentRequestId === requestId.current) {
-          setEvents(response.data);
-        }
-      } catch (error: unknown) {
-        if (currentRequestId === requestId.current) {
-          setErrorMessage(getErrorMessage(error));
-        }
-      } finally {
-        if (currentRequestId === requestId.current) {
-          setIsLoading(false);
-        }
-      }
-    };
+    void loadEvents(activeSearchParams.current);
 
-    void loadUpcomingEvents();
     return () => {
       requestId.current += 1;
     };
-  }, []);
+  }, [loadEvents]);
 
   const handleReset = () => {
     setHasActiveFilters(false);
     activeSearchParams.current = undefined;
+    setIsLoading(true);
+    setErrorMessage("");
     void loadEvents();
   };
 
   const handleSearch = (filters: SearchFilters) => {
     const result = buildSearchParams(filters);
-    setErrorMessage(result.error ?? "");
     if (result.error) {
+      setErrorMessage(result.error);
       return;
     }
 
@@ -169,10 +211,14 @@ export default function DashboardPage() {
     const hasFilters = Object.keys(params).length > 0;
     setHasActiveFilters(hasFilters);
     activeSearchParams.current = hasFilters ? params : undefined;
+    setIsLoading(true);
+    setErrorMessage("");
     void loadEvents(activeSearchParams.current);
   };
 
   const refreshEvents = useCallback(() => {
+    setIsLoading(true);
+    setErrorMessage("");
     void loadEvents(activeSearchParams.current);
   }, [loadEvents]);
 

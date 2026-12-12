@@ -1,5 +1,11 @@
+import { lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+
+const ColorBends = lazy(() => import("../components/ColorBends"));
+
+const footerLinkClass =
+  "text-sm text-zinc-400 transition-colors hover:text-white";
 
 const categories = [
   { name: "Concerts", detail: "Live music, unforgettable nights", number: "01" },
@@ -35,7 +41,27 @@ export default function LandingPage() {
 
   return (
     <main className="overflow-hidden bg-bg-base text-white">
-      <section className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 pb-24 pt-16 sm:px-6 sm:pt-24 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:pb-32 lg:pt-28">
+      <section className="relative isolate mx-auto grid max-w-7xl items-center gap-14 px-4 pb-24 pt-16 sm:px-6 sm:pt-24 lg:grid-cols-[1.05fr_0.95fr] lg:px-8 lg:pb-32 lg:pt-28">
+        <div className="absolute inset-0 z-0 opacity-60">
+          <Suspense fallback={null}>
+            <ColorBends
+              className="absolute inset-0"
+              colors={["#9B26AF", "#68EFAD", "#7A1EA1"]}
+              rotation={90}
+              speed={0.12}
+              scale={1}
+              frequency={1}
+              warpStrength={0.8}
+              mouseInfluence={0.35}
+              noise={0.08}
+              parallax={0.25}
+              iterations={1}
+              intensity={0.9}
+              bandWidth={6}
+              transparent
+            />
+          </Suspense>
+        </div>
         <div className="pointer-events-none absolute -left-48 top-0 h-96 w-96 rounded-full bg-brand-500/10 blur-3xl" />
         <div className="relative z-10">
           <p className="mb-5 text-xs font-bold uppercase tracking-[0.24em] text-accent-green">
@@ -69,7 +95,7 @@ export default function LandingPage() {
           </p>
         </div>
 
-        <div className="relative mx-auto w-full max-w-lg lg:ml-auto">
+        <div className="relative z-10 mx-auto w-full max-w-lg lg:ml-auto">
           <div className="absolute -inset-8 rounded-full bg-brand-500/10 blur-3xl" />
           <article
             className="relative overflow-hidden rounded-3xl border border-white/10 bg-bg-surface p-6 shadow-2xl sm:p-8"
@@ -222,9 +248,56 @@ export default function LandingPage() {
       </section>
 
       <footer className="border-t border-white/10">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <span className="font-display font-bold text-zinc-300">Event Tickets</span>
-          <span>Find your next moment.</span>
+        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+          <div className="grid gap-10 border-b border-white/10 pb-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr]">
+            <div>
+              <Link to="/" className="font-display text-lg font-extrabold text-white">
+                FrontRow
+              </Link>
+              <p className="mt-3 max-w-sm text-sm leading-6 text-zinc-400">
+                Find the moments worth showing up for. Discover events and book
+                your next great night out.
+              </p>
+            </div>
+            <nav aria-label="Footer discovery links">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                Discover
+              </h2>
+              <ul className="mt-4 space-y-3">
+                <li>
+                  <Link to={categoryHref} className={footerLinkClass}>
+                    Browse events
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/register" className={footerLinkClass}>
+                    Get started
+                  </Link>
+                </li>
+              </ul>
+            </nav>
+            <nav aria-label="Footer account links">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                Your account
+              </h2>
+              <ul className="mt-4 space-y-3">
+                <li>
+                  <Link to="/login" className={footerLinkClass}>
+                    Sign in
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/register" className={footerLinkClass}>
+                    Create an account
+                  </Link>
+                </li>
+              </ul>
+            </nav>
+          </div>
+          <div className="flex flex-col gap-3 pt-6 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
+            <span>© {new Date().getFullYear()} FrontRow. All rights reserved.</span>
+            <span>Made with love by chiragvispute</span>
+          </div>
         </div>
       </footer>
     </main>

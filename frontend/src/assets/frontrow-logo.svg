@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" width="720" height="192" role="img" aria-labelledby="fr-title fr-desc">
+  <title id="fr-title">FrontRow Logo</title>
+  <desc id="fr-desc">Modern logo for FrontRow event booking platform featuring a purple ticket stub, stage spotlight arc, and bold wordmark on a transparent background.</desc>
+
+  <defs>
+    <!-- Deep Purple to Vibrant Violet-Lavender Gradient -->
+    <linearGradient id="fr-primary-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5B21B6" />
+      <stop offset="55%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#C084FC" />
+    </linearGradient>
+
+    <!-- Light Purple Accent Gradient for Wordmark -->
+    <linearGradient id="fr-text-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7C3AED" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+
+    <!-- Soft Inner Highlight Gradient for Glassy Depth -->
+    <linearGradient id="fr-highlight-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F3E8FF" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#F3E8FF" stop-opacity="0.0" />
+    </linearGradient>
+
+    <!-- Subtle Light Purple Spotlight Beam Gradient -->
+    <linearGradient id="fr-beam-grad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#F3E8FF" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#E9D5FF" stop-opacity="0.0" />
+    </linearGradient>
+
+    <!-- Soft Purple Drop Shadow for Icon Badge -->
+    <filter id="fr-glow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#6D28D9" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <!-- ICON MARK: Ticket Badge + Stage Spotlight & Front Row Seating Arcs -->
+  <g transform="translate(12, 12)" filter="url(#fr-glow)">
+    <!-- Ticket Base Shape with Side Notches -->
+    <path
+      d="M 16,0 
+         H 56 
+         A 16,16 0 0 1 72,16 
+         V 27 
+         A 9,9 0 0 0 72,45 
+         V 56 
+         A 16,16 0 0 1 56,72 
+         H 16 
+         A 16,16 0 0 1 0,56 
+         V 45 
+         A 9,9 0 0 0 0,27 
+         V 16 
+         A 16,16 0 0 1 16,0 Z"
+      fill="url(#fr-primary-grad)"
+    />
+
+    <!-- Top Glassy Highlight Overlay -->
+    <path
+      d="M 16,0 H 56 A 16,16 0 0 1 72,16 V 27 A 9,9 0 0 0 72,45 V 56 A 16,16 0 0 1 56,72 H 16 A 16,16 0 0 1 0,56 V 45 A 9,9 0 0 0 0,27 V 16 A 16,16 0 0 1 16,0 Z"
+      fill="url(#fr-highlight-grad)"
+    />
+
+    <!-- Stage Spotlight Cone -->
+    <polygon points="36,13 17,46 55,46" fill="url(#fr-beam-grad)" />
+
+    <!-- Stage / Spotlight Source Starburst -->
+    <circle cx="36" cy="14" r="3.5" fill="#F3E8FF" />
+
+    <!-- Front Row Curved Amphitheater / VIP Seat Arc -->
+    <path
+      d="M 18,46 Q 36,37 54,46"
+      fill="none"
+      stroke="#FFFFFF"
+      stroke-width="4.5"
+      stroke-linecap="round"
+    />
+
+    <!-- Second Row Subtle Light Purple Seating Arc -->
+    <path
+      d="M 23,55 Q 36,48.5 49,55"
+      fill="none"
+      stroke="#E9D5FF"
+      stroke-opacity="0.85"
+      stroke-width="3.2"
+      stroke-linecap="round"
+    />
+  </g>
+
+  <!-- WORDMARK: FrontRow. (Transparent background; "Front" uses currentColor to adapt to light/dark themes) -->
+  <g transform="translate(102, 59)">
+    <text
+      x="0"
+      y="0"
+      font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+      font-size="40"
+      font-weight="800"
+      letter-spacing="-1.2"
+      fill="#FFFFFF"
+    >
+      Front<tspan fill="url(#fr-text-grad)">Row</tspan><tspan dx="-1" fill="#C084FC">.</tspan>
+    </text>
+  </g>
+</svg>

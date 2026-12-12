@@ -1,5 +1,6 @@
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import frontrowLogo from "../assets/frontrow-logo.svg";
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
@@ -16,7 +17,7 @@ export default function Navbar() {
     logout();
     navigate("/login", { replace: true });
   };
-  const homePath = user ? "/events" : "/";
+  const homePath = user ? "/home" : "/";
 
   return (
     <header className="border-b border-white/10 bg-bg-surface">
@@ -26,14 +27,22 @@ export default function Navbar() {
       >
         <NavLink
           to={homePath}
-          className="font-display text-xl font-extrabold tracking-tight text-white"
+          aria-label="FrontRow home"
+          className="shrink-0"
         >
-          Event Tickets
+          <img
+            src={frontrowLogo}
+            alt="FrontRow"
+            className="h-9 w-auto max-w-[160px] object-contain"
+          />
         </NavLink>
 
         {user ? (
           <>
             <div className="flex flex-wrap items-center gap-1">
+              <NavLink to="/home" className={linkClass}>
+                Home
+              </NavLink>
               <NavLink to="/events" className={linkClass}>
                 Events
               </NavLink>

@@ -22,7 +22,7 @@ export default function LoginPage() {
 
     try {
       await login({ email, password });
-      navigate("/events", { replace: true });
+      navigate("/home", { replace: true });
     } catch (error: unknown) {
       const message = axios.isAxiosError<ApiError>(error)
         ? error.response?.data?.message
@@ -37,7 +37,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-bg-base px-4 py-12 text-white">
       <section className="w-full max-w-md rounded-2xl border border-white/10 bg-bg-surface p-8 shadow-2xl sm:p-10">
         <p className="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-accent-green">
-          Event Tickets
+          FrontRow
         </p>
         <h1 className="font-display text-4xl font-extrabold tracking-tight">
           Welcome back

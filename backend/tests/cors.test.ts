@@ -8,7 +8,7 @@ afterAll(async () => {
 });
 
 describe("CORS", () => {
-  it("allows authentication preflight requests from the Vite development origin", async () => {
+  it("allows credentialed authentication preflights from the Vite development origin", async () => {
     const response = await request(app)
       .options("/api/auth/login")
       .set("Origin", "http://localhost:5173")
@@ -19,9 +19,33 @@ describe("CORS", () => {
     expect(response.headers["access-control-allow-origin"]).toBe(
       "http://localhost:5173"
     );
-    expect(response.headers["access-control-allow-methods"]).toContain("POST");
-    expect(response.headers["access-control-allow-headers"]).toMatch(
-      /authorization/i
+    expect(response.headers["access-control-allow-methods"]).toBe(
+      "GET,POST,PUT,DELETE,OPTIONS"
     );
+    expect(response.headers["access-control-allow-headers"]).toBe(
+      "Content-Type,Authorization"
+    );
+    expect(response.headers["access-control-allow-credentials"]).toBe("true");
+  });
+
+  it("allows credentialed preflight requests from the deployed Netlify origin", async () => {
+    const response = await request(app)
+      .options("/api/auth/login")
+      .set("Origin", "https://voluble-licorice-b291e5.netlify.app")
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "authorization,content-type");
+
+    expect(response.status).toBe(204);
+    expect(response.headers["access-control-allow-origin"]).toBe(
+      "https://voluble-licorice-b291e5.netlify.app"
+    );
+    expect(response.headers["access-control-allow-credentials"]).toBe("true");
+  });
+
+  it("allows requests without an Origin header", async () => {
+    const response = await request(app).post("/api/auth/register").send({});
+
+    expect(response.status).toBe(400);
+    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
   });
 });

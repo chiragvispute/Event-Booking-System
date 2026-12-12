@@ -1,3 +1,5 @@
+![CI Status](https://github.com/chiragvispute/Event-Booking-System/actions/workflows/ci.yml/badge.svg)
+
 # FrontRow — StagePass Event Ticket Booking System
 
 FrontRow is a District-inspired event ticket booking application, presented with StagePass-branded mobile passes. It supports event discovery, section-based ticket tiers, checkout price snapshots, pre-event cancellations, and role-based access control. Booking uses an atomic database transaction to allocate seats and record the booking and seat ledger together, preventing two concurrent requests from claiming the same inventory.

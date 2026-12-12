@@ -395,3 +395,28 @@ The following principles take precedence throughout the project:
 | Documentation | Maintain an accurate and comprehensive README. |
 
 **Primary Objective:** Build a reliable, maintainable, fully tested Event Ticket Booking System while demonstrating disciplined software engineering practices, sound architectural decisions, database integrity, and responsible AI-assisted development.
+
+---
+### 10. District-Inspired Dark Mode & Color Tokens (`src/index.css`)
+- **Surfaces:**
+  - Page Background: `bg-bg-base` (`#0B0B0F`)
+  - Card / Modal Surface: `bg-bg-surface` (`#14141C`) with `border border-white/10`
+  - Elevated Input / Hover Surface: `bg-bg-elevated` (`#1E1E2A`)
+- **Brand & Accent Colors:**
+  - Primary Purple CTA: `bg-brand-500` (`#9B26AF`), hover `hover:bg-brand-700` (`#7A1EA1`), pressed `active:bg-brand-800` (`#691A99`), text `#FFFFFF`.
+  - Secondary Mint Green (`#68EFAD`): `text-accent-green` / `bg-accent-green/15 text-accent-green border-accent-green/30` for `CONFIRMED` badges, available seat counts, and key price highlights.
+  - Text Hierarchy: Primary headings `#FFFFFF`, secondary/muted metadata `text-zinc-400` (`#A1A1AA`).
+
+### 11. Typography & Micro-UI Rules
+- **Font Pairing:** `Plus Jakarta Sans` (`font-display`) for headings/titles; `Inter` (`font-sans`) for body, forms, and metadata.
+- **Type Scale:**
+  - Hero / Page Title: `font-display text-4xl font-extrabold tracking-tight`
+  - Section Heading: `font-display text-2xl font-bold tracking-tight`
+  - Event Card Title: `font-display text-lg font-bold leading-snug line-clamp-2`
+  - Price / Subheading: `text-base font-semibold tabular-nums`
+  - Body Default: `text-sm font-normal`
+  - Metadata / Labels: `text-xs font-medium text-zinc-400`
+  - Status Badges (`SOLD OUT`, `CONFIRMED`, `CANCELLED`, `EVENT CODE`): `text-[11px] font-bold uppercase tracking-wider`
+- **Tabular Numbers:** Always apply `tabular-nums` on ticket prices, ticket counters, and `seatsAvailable` counts so digits never jitter during updates.
+- **Currency Formatting:** Backend stores `ticketPrice` and `totalPrice` in integer minor units (paise/cents)—always format cleanly for display (e.g., `(price / 100).toFixed(2)`).
+

@@ -1,0 +1,43 @@
+export type UserRole = "USER" | "ADMIN";
+
+export interface User {
+  id: string;
+  email: string;
+  role: UserRole;
+  createdAt: string;
+}
+
+export interface Event {
+  id: string;
+  venueId: string;
+  eventCode: string;
+  name: string;
+  category: string;
+  dateTime: string;
+  ticketPrice: number;
+  seatsAvailable: number;
+  isDeleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type BookingStatus = "CONFIRMED" | "CANCELLED";
+
+export interface Booking {
+  id: string;
+  userId: string;
+  eventId: string;
+  tickets: number;
+  totalPrice: number;
+  status: BookingStatus;
+  bookedAt: string;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  event?: Event;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: User;
+}

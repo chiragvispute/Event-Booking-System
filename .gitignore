@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Environment variables (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Build outputs
+dist/
+build/
+
+# Testing & coverage reports (unless you commit a specific final report)
+coverage/
+.vitest/
+
+# Prisma generated client artifacts (if custom output is ever used)
+# Note: Keep prisma/migrations/ tracked!
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

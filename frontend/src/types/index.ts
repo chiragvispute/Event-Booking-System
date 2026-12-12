@@ -10,6 +10,7 @@ export interface User {
 export interface Event {
   id: string;
   venueId: string;
+  venue?: { name: string };
   eventCode: string;
   name: string;
   category: string;

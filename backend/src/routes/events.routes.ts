@@ -237,7 +237,8 @@ eventRouter.get("/search", async (request, response, next) => {
   try {
     const events = await prisma.event.findMany({
       where: parsed.filters,
-      orderBy: { dateTime: "asc" }
+      orderBy: { dateTime: "asc" },
+      include: { venue: { select: { name: true } } }
     });
     response.status(200).json(events);
   } catch (error) {
@@ -252,7 +253,8 @@ eventRouter.get("/", async (_request, response, next) => {
         dateTime: { gt: new Date() },
         isDeleted: false
       },
-      orderBy: { dateTime: "asc" }
+      orderBy: { dateTime: "asc" },
+      include: { venue: { select: { name: true } } }
     });
     response.status(200).json(events);
   } catch (error) {

@@ -5,6 +5,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
+import DashboardPage from "./pages/DashboardPage";
 
 function AppLayout() {
   return (
@@ -51,7 +52,7 @@ export default function App() {
           />
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
-              <Route path="/" element={<PlaceholderPage title="Events" />} />
+              <Route path="/" element={<DashboardPage />} />
               <Route
                 path="my-bookings"
                 element={<PlaceholderPage title="My Bookings" />}

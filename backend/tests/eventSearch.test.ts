@@ -179,6 +179,14 @@ describe("GET /api/events/search", () => {
       eventIds.coldplayMumbai,
       eventIds.coldplayHyderabad
     ]);
+    expect(response.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: eventIds.coldplayMumbai,
+          venue: { name: "Mumbai Arena" }
+        })
+      ])
+    );
   });
 
   it("matches venue names with a case-insensitive partial search", async () => {

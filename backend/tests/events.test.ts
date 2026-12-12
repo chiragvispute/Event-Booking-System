@@ -199,6 +199,14 @@ describe("GET /api/events", () => {
     expect(responseEvents(response.body).map((event) => event.id)).toEqual([
       upcomingEvent.id
     ]);
+    expect(response.body).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: upcomingEvent.id,
+          venue: { name: "Test Venue" }
+        })
+      ])
+    );
     expect(responseEvents(response.body).map((event) => event.id)).not.toContain(
       pastEvent.id
     );

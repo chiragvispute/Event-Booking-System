@@ -40,7 +40,30 @@ VITE_API_URL=https://event-booking-system-u87z.onrender.com/api
 
 The Render `CORS_ORIGIN` setting must also allow the local Vite origin (normally `http://localhost:5173`) for that setup.
 
-## 3. Tech Stack & Architectural Highlights
+## 3. Application Screenshots
+
+### Public Landing Page
+
+![Public Landing Page](docs/screenshots/public-landing-page.png)
+
+### Authenticated Home & Upcoming Events Dashboard
+
+![Authenticated Home and Upcoming Events Dashboard with search and Fast-Filling badges](docs/screenshots/authenticated-events-dashboard.png)
+
+### Section-Based Tier Booking Modal
+
+![Section-Based Tier Booking Modal with 10-minute checkout countdown](docs/screenshots/tier-booking-modal.png)
+
+### My Bookings & Collectible M-Ticket Pass
+
+![My Bookings page and collectible M-Ticket pass](docs/screenshots/my-bookings-m-ticket.png)
+
+### Admin Management Dashboard
+
+![Admin Management Dashboard](docs/screenshots/admin-management-dashboard.png)
+
+
+## 4. Tech Stack & Architectural Highlights
 
 ### Technology
 
@@ -50,6 +73,15 @@ The Render `CORS_ORIGIN` setting must also allow the local Vite origin (normally
 - **Hosting:** Netlify frontend, Render API, and Supabase PostgreSQL
 
 ### Architecture and data integrity
+
+### Architecture Digram 
+
+![Architecture Digram](docs/screenshots/system-architecture.jpg)
+
+### Database Schema
+
+![Database Schema](docs/screenshots/database-schema.png)
+
 
 - **Relational data model:** PostgreSQL tables are represented by Prisma models `User`, `Venue`, `Event`, `TicketTier`, `Booking`, and `SeatLog`. They separate user identity, venue details, events, ticket sections, booking records, and the seat-change audit ledger. Event-level aggregate availability and price fields are retained alongside tier-level inventory and prices for event listing and compatibility.
 - **Layered backend:** The current backend is organized as `routes` → `services` → `repositories`. Route handlers perform the HTTP/controller work; services coordinate business operations, and repository functions handle persistence. Shared database setup and authentication middleware live under `backend/src/lib` and `backend/src/middleware`.
@@ -198,31 +230,7 @@ Duration    29.00s
 
 The eight passing test files are `auth.test.ts`, `eventSearch.test.ts`, `bookings.test.ts`, `events.test.ts`, `ticketTiers.test.ts`, `cancelBooking.test.ts`, `cors.test.ts`, and `health.test.ts`. The backend package currently provides a test script but no coverage script or configured coverage provider, so a line/branch coverage percentage is not reported here.
 
-## 7. Application Screenshots
-
-The `docs/screenshots/` directory is not present yet. The following image links are placeholders; add the corresponding screenshots at these paths to display them.
-
-### Public Landing Page
-
-![Public Landing Page](docs/screenshots/public-landing-page.png)
-
-### Authenticated Home & Upcoming Events Dashboard
-
-![Authenticated Home and Upcoming Events Dashboard with search and Fast-Filling badges](docs/screenshots/authenticated-events-dashboard.png)
-
-### Section-Based Tier Booking Modal
-
-![Section-Based Tier Booking Modal with 10-minute checkout countdown](docs/screenshots/tier-booking-modal.png)
-
-### My Bookings & Collectible M-Ticket Pass
-
-![My Bookings page and collectible M-Ticket pass](docs/screenshots/my-bookings-m-ticket.png)
-
-### Admin Management Dashboard
-
-![Admin Management Dashboard](docs/screenshots/admin-management-dashboard.png)
-
-## 8. My AI Usage
+## 7. My AI Usage
 
 ### AI Tools Used
 

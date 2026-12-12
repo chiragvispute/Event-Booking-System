@@ -23,9 +23,9 @@ enum BookingStatus {
 
 enum SeatLogAction {
   INITIAL_ALLOCATION
-  BOOKING_RESERVATION
+  BOOKED               @map("BOOKING_RESERVATION")
   CANCELLATION_REFUND
-  ADMIN_REPLENISHMENT
+  ADMIN_ADDED          @map("ADMIN_REPLENISHMENT")
   ADMIN_CORRECTION
 
   @@map("seat_log_action")

@@ -1,10 +1,13 @@
 import { Prisma } from "@prisma/client";
 import { Router, type NextFunction, type Request, type Response } from "express";
-import jwt, { type JwtPayload } from "jsonwebtoken";
 import { prisma } from "../lib/prisma.js";
+import {
+  authenticate,
+  requireAdmin,
+  type AuthContext
+} from "../middleware/auth.middleware.js";
+import { addEventSeats } from "../services/events.service.js";
 
-type Role = "ADMIN" | "USER";
-type AuthContext = { userId: string; role: Role };
 type EventFields = {
   eventCode?: string;
   name?: string;
@@ -26,53 +29,6 @@ const writableFields = new Set([
   "ticketPrice",
   "seatsAvailable"
 ]);
-
-function authenticate(request: Request, response: Response, next: NextFunction) {
-  const authorization = request.get("authorization");
-  const tokenMatch = authorization?.match(/^Bearer\s+(.+)$/i);
-  if (!tokenMatch) {
-    response.status(401).json({ message: "Authentication is required" });
-    return;
-  }
-
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 32) {
-    response.status(500).json({ message: "Authentication service is not configured" });
-    return;
-  }
-
-  let payload: string | JwtPayload;
-  try {
-    payload = jwt.verify(tokenMatch[1], secret, { algorithms: ["HS256"] });
-  } catch {
-    response.status(401).json({ message: "A valid authentication token is required" });
-    return;
-  }
-
-  if (typeof payload === "string" || typeof payload.sub !== "string" || !payload.sub) {
-    response.status(401).json({ message: "A valid authentication token is required" });
-    return;
-  }
-
-  const role: Role | null =
-    payload.role === "ADMIN" || payload.role === "USER" ? payload.role : null;
-  if (!role) {
-    response.status(401).json({ message: "A valid authentication token is required" });
-    return;
-  }
-
-  response.locals.auth = { userId: payload.sub, role } satisfies AuthContext;
-  next();
-}
-
-function requireAdmin(_request: Request, response: Response, next: NextFunction) {
-  const auth = response.locals.auth as AuthContext | undefined;
-  if (auth?.role !== "ADMIN") {
-    response.status(403).json({ message: "Administrator access is required" });
-    return;
-  }
-  next();
-}
 
 function parseEventFields(
   body: unknown,
@@ -382,6 +338,39 @@ eventRouter.put("/:id", requireAdmin, async (request, response, next) => {
     response.status(200).json(event);
   } catch (error) {
     sendDatabaseError(error, response, next);
+  }
+});
+
+eventRouter.post("/:id/add-seats", requireAdmin, async (request, response, next) => {
+  if (!uuidPattern.test(request.params.id)) {
+    response.status(404).json({ message: "Event not found" });
+    return;
+  }
+
+  try {
+    const auth = response.locals.auth as AuthContext;
+    const result = await addEventSeats(
+      request.params.id,
+      auth.userId,
+      request.body?.seats
+    );
+
+    if (result.kind === "invalid-seats") {
+      response.status(400).json({ message: "seats must be a positive integer" });
+      return;
+    }
+    if (result.kind === "not-found") {
+      response.status(404).json({ message: "Event not found" });
+      return;
+    }
+    if (result.kind === "overflow") {
+      response.status(400).json({ message: "The available seat count is too large" });
+      return;
+    }
+
+    response.status(200).json({ seatsAvailable: result.seatsAvailable });
+  } catch (error) {
+    next(error);
   }
 });
 

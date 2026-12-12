@@ -1,0 +1,69 @@
+import { Router, type NextFunction, type Request, type Response } from "express";
+import {
+  authenticate,
+  type AuthContext
+} from "../middleware/auth.middleware.js";
+import {
+  bookTickets,
+  getBookingsForUser
+} from "../services/bookings.service.js";
+
+const bookingRouter = Router();
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+bookingRouter.post(
+  "/events/:id/book",
+  authenticate,
+  async (request: Request, response: Response, next: NextFunction) => {
+    const eventId = request.params.id;
+    if (typeof eventId !== "string" || !uuidPattern.test(eventId)) {
+      response.status(404).json({ message: "Event not found" });
+      return;
+    }
+
+    try {
+      const auth = response.locals.auth as AuthContext;
+      const outcome = await bookTickets(eventId, auth.userId, request.body?.tickets);
+      if (outcome.kind === "invalid-tickets") {
+        response.status(400).json({ message: "tickets must be a positive integer" });
+        return;
+      }
+      if (outcome.kind === "total-too-large") {
+        response.status(400).json({ message: "The booking total is too large" });
+        return;
+      }
+      if (outcome.kind === "not-found") {
+        response.status(404).json({ message: "Event not found" });
+        return;
+      }
+      if (outcome.kind === "past") {
+        response.status(400).json({ message: "The event has already started" });
+        return;
+      }
+      if (outcome.kind === "insufficient") {
+        response.status(400).json({ message: "There are not enough seats available" });
+        return;
+      }
+
+      response.status(201).json(outcome.booking);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+bookingRouter.get(
+  "/bookings/me",
+  authenticate,
+  async (_request: Request, response: Response, next: NextFunction) => {
+    try {
+      const auth = response.locals.auth as AuthContext;
+      const bookings = await getBookingsForUser(auth.userId);
+      response.status(200).json(bookings);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+export { bookingRouter };

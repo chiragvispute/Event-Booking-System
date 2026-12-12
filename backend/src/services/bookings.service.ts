@@ -1,0 +1,39 @@
+import {
+  BookingTotalPriceError,
+  findBookingsForUser,
+  reserveSeatsAndCreateBooking,
+  type BookingResult
+} from "../repositories/bookings.repository.js";
+
+export type BookTicketsResult =
+  | BookingResult
+  | { kind: "invalid-tickets" }
+  | { kind: "total-too-large" };
+
+export async function bookTickets(
+  eventId: string,
+  userId: string,
+  tickets: unknown
+): Promise<BookTicketsResult> {
+  if (
+    typeof tickets !== "number" ||
+    !Number.isInteger(tickets) ||
+    tickets <= 0 ||
+    tickets > 2147483647
+  ) {
+    return { kind: "invalid-tickets" };
+  }
+
+  try {
+    return await reserveSeatsAndCreateBooking(eventId, userId, tickets);
+  } catch (error) {
+    if (error instanceof BookingTotalPriceError) {
+      return { kind: "total-too-large" };
+    }
+    throw error;
+  }
+}
+
+export function getBookingsForUser(userId: string) {
+  return findBookingsForUser(userId);
+}

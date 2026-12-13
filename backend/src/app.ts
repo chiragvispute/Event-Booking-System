@@ -3,6 +3,7 @@ import cors from "cors";
 import { authRouter } from "./routes/auth.routes.js";
 import { bookingRouter } from "./routes/bookings.routes.js";
 import { eventRouter } from "./routes/events.routes.js";
+import { paymentRouter } from "./routes/payments.routes.js";
 import { venueRouter } from "./routes/venues.routes.js";
 import { prisma } from "./lib/prisma.js";
 
@@ -36,6 +37,7 @@ app.use(
 app.use(express.json({ limit: "10kb" }));
 app.use("/api/auth", authRouter);
 app.use("/api", bookingRouter);
+app.use("/api", paymentRouter);
 app.use("/api/events", eventRouter);
 app.use("/api/venues", venueRouter);
 

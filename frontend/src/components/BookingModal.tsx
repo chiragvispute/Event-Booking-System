@@ -1,6 +1,7 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import axios from "axios";
 import apiClient from "../api/client";
+import { useAuth } from "../context/AuthContext";
 import type { Event } from "../types";
 
 interface BookingModalProps {
@@ -13,10 +14,75 @@ interface ApiError {
   message?: string;
 }
 
+interface RazorpayPaymentResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayPaymentFailure {
+  error?: {
+    code?: string;
+    description?: string;
+    reason?: string;
+  };
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  order_id: string;
+  retry?: { enabled: boolean };
+  prefill?: { email?: string };
+  handler: (response: RazorpayPaymentResponse) => void | Promise<void>;
+  modal: { ondismiss: () => void };
+  theme: { color: string };
+}
+
+interface RazorpayCheckout {
+  open: () => void;
+  close?: () => void;
+  on: (
+    event: "payment.failed",
+    handler: (failure: RazorpayPaymentFailure) => void
+  ) => void;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: RazorpayOptions) => RazorpayCheckout;
+  }
+}
+
 const currencyFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR"
 });
+
+let checkoutScriptPromise: Promise<void> | undefined;
+
+function loadRazorpayCheckout(): Promise<void> {
+  if (window.Razorpay) {
+    return Promise.resolve();
+  }
+  if (!checkoutScriptPromise) {
+    checkoutScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
+      script.onload = () => resolve();
+      script.onerror = () => {
+        checkoutScriptPromise = undefined;
+        reject(new Error("Razorpay Checkout could not be loaded."));
+      };
+      document.body.appendChild(script);
+    });
+  }
+  return checkoutScriptPromise;
+}
 
 function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError<ApiError>(error)) {
@@ -24,6 +90,9 @@ function getErrorMessage(error: unknown): string {
       error.response?.data?.message ||
       "We couldn't complete your booking. Please try again."
     );
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
   }
   return "We couldn't complete your booking. Please try again.";
 }
@@ -33,6 +102,7 @@ export default function BookingModal({
   onClose,
   onSuccess
 }: BookingModalProps) {
+  const { user } = useAuth();
   const [tickets, setTickets] = useState(1);
   const [selectedTierId, setSelectedTierId] = useState(
     () =>
@@ -42,6 +112,7 @@ export default function BookingModal({
   const [holdSeconds, setHoldSeconds] = useState(10 * 60);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const activeCheckoutRef = useRef<RazorpayCheckout | null>(null);
   const tiers =
     event.tiers && event.tiers.length > 0
       ? event.tiers
@@ -72,7 +143,15 @@ export default function BookingModal({
     const interval = window.setInterval(() => {
       setHoldSeconds((seconds) => Math.max(0, seconds - 1));
     }, 1000);
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+      try {
+        activeCheckoutRef.current?.close?.();
+      } catch {
+        // Ignore cleanup errors if checkout was already closed.
+      }
+      activeCheckoutRef.current = null;
+    };
   }, []);
 
   const handleQuantityKeyDown = (keyboardEvent: KeyboardEvent<HTMLInputElement>) => {
@@ -90,6 +169,7 @@ export default function BookingModal({
       quantity <= selectedTier.seatsAvailable
     ) {
       setTickets(quantity);
+      setErrorMessage("");
     }
   };
 
@@ -106,23 +186,114 @@ export default function BookingModal({
 
     setIsSubmitting(true);
     setErrorMessage("");
+
     try {
-      const response = await apiClient.post(
-        `/events/${event.id}/book`,
-        event.tiers?.length
-          ? { tickets, tierId: selectedTier.id }
-          : { tickets }
-      );
-      if (response.status !== 201) {
-        setErrorMessage("The booking could not be confirmed. Please try again.");
-        return;
+      const orderResponse = await apiClient.post<{
+        order_id: string;
+        amount: number;
+        currency: string;
+        key_id?: string;
+      }>("/create-order", {
+        eventId: event.id,
+        tickets,
+        ...(event.tiers?.length ? { tierId: selectedTier.id } : {})
+      });
+      const key =
+        orderResponse.data.key_id?.trim() ||
+        import.meta.env.VITE_RAZORPAY_KEY_ID?.trim();
+      if (!key) {
+        throw new Error("Payment service is not configured. Please contact support.");
       }
 
-      onSuccess();
-      onClose();
+      await loadRazorpayCheckout();
+      if (!window.Razorpay) {
+        throw new Error("Razorpay Checkout is unavailable.");
+      }
+
+      let paymentResponseReceived = false;
+      let paymentFailed = false;
+      const checkout = new window.Razorpay({
+        key,
+        amount: orderResponse.data.amount,
+        currency: orderResponse.data.currency,
+        name: "Event Booking System",
+        description: `${tickets} ticket${tickets === 1 ? "" : "s"} for ${event.name}`.slice(
+          0,
+          255
+        ),
+        order_id: orderResponse.data.order_id,
+        retry: { enabled: false },
+        ...(user?.email ? { prefill: { email: user.email } } : {}),
+        handler: async (payment) => {
+          paymentResponseReceived = true;
+          activeCheckoutRef.current = null;
+          let paymentVerified = false;
+          try {
+            const verification = await apiClient.post<{ verified: boolean }>(
+              "/verify-payment",
+              payment
+            );
+            if (!verification.data.verified) {
+              throw new Error("Payment verification failed.");
+            }
+            paymentVerified = true;
+
+            const bookingResponse = await apiClient.post(
+              `/events/${event.id}/book`,
+              event.tiers?.length
+                ? { tickets, tierId: selectedTier.id }
+                : { tickets }
+            );
+            if (bookingResponse.status !== 201) {
+              throw new Error("The booking could not be confirmed.");
+            }
+
+            onSuccess();
+            onClose();
+          } catch (error: unknown) {
+            const detail = getErrorMessage(error);
+            setErrorMessage(
+              paymentVerified
+                ? `Payment was verified, but your booking could not be confirmed (${detail}). Contact support with payment ID ${payment.razorpay_payment_id}.`
+                : `Payment could not be confirmed (${detail}). If you were charged, contact support with payment ID ${payment.razorpay_payment_id}.`
+            );
+          } finally {
+            setIsSubmitting(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            activeCheckoutRef.current = null;
+            if (!paymentResponseReceived && !paymentFailed) {
+              setErrorMessage("Checkout was cancelled. No booking was made.");
+            }
+            if (!paymentResponseReceived) {
+              setIsSubmitting(false);
+            }
+          }
+        },
+        theme: { color: "#9B26AF" }
+      });
+      checkout.on("payment.failed", (failure) => {
+        paymentFailed = true;
+        activeCheckoutRef.current = null;
+        try {
+          checkout.close?.();
+        } catch {
+          // Ignore if Razorpay already closed the modal.
+        }
+        setErrorMessage(
+          failure.error?.description ||
+            failure.error?.reason ||
+            "Payment failed. Please try again."
+        );
+        setIsSubmitting(false);
+      });
+      activeCheckoutRef.current = checkout;
+      checkout.open();
     } catch (error: unknown) {
+      activeCheckoutRef.current = null;
       setErrorMessage(getErrorMessage(error));
-    } finally {
       setIsSubmitting(false);
     }
   };
@@ -191,6 +362,7 @@ export default function BookingModal({
                   setTickets((current) =>
                     Math.min(current, Math.max(1, tier.seatsAvailable))
                   );
+                  setErrorMessage("");
                 }}
                 className={`rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${
                   selectedTier.id === tier.id
@@ -305,7 +477,7 @@ export default function BookingModal({
           onClick={() => void handleSubmit()}
           className="mt-6 w-full rounded-lg bg-brand-500 px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-700 active:bg-brand-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isSubmitting ? "Booking..." : "Confirm Booking"}
+          {isSubmitting ? "Opening checkout..." : "Pay & Book Tickets"}
         </button>
       </section>
     </div>

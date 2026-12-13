@@ -230,6 +230,8 @@ Tests       76 passed (76)
 Duration    29.00s
 ```
 
+More detailed report available in [`docs`](docs\test-report.txt) directory.
+
 The eight passing test files are `auth.test.ts`, `eventSearch.test.ts`, `bookings.test.ts`, `events.test.ts`, `ticketTiers.test.ts`, `cancelBooking.test.ts`, `cors.test.ts`, and `health.test.ts`. The backend package currently provides a test script but no coverage script or configured coverage provider, so a line/branch coverage percentage is not reported here.
 
 ## 7. My AI Usage
@@ -242,7 +244,9 @@ The eight passing test files are `auth.test.ts`, `eventSearch.test.ts`, `booking
 ### How AI Was Used
  Manual Code Commits do not include `Co-authored-by` while AI-assisted commits include the appropriate `Co-authored-by` trailer so you know which is AI-assisted.
 
-- **System design and database modeling:** Google AI Studio was used to evaluate schema normalization and the separation of `Venue`, `TicketTier`, and `SeatLog` responsibilities, consider concurrency approaches, and identify edge cases before implementation and helping with prompts for github copilot
+ Prompts were designed by me based on roles like "You are a Principal Full-Stack Engineer helping me add a feature" along with the files to modify, constraints and the edge cases to handle. To reduce token usage techniques like not allowing explanation paragraphs and not allowing unncessary modifications were used.
+
+- **System design and database modeling:** Google AI Studio was used to evaluate schema normalization and the separation of `Venue`, `TicketTier`, and `SeatLog` responsibilities, consider concurrency approaches, and identify edge cases before implementation and helping with prompts for github copilot.
 - **Strict TDD (Red–Green–Refactor):** GitHub Copilot assisted in isolated phases: Writing AI-assisted code for the solving the RED Tests for both frontend and backend.
 - **Frontend UI and District-inspired design system:** AI assistance helped structure React components, apply Tailwind CSS v4 design tokens, and build responsive booking and M-Ticket modals.
 
